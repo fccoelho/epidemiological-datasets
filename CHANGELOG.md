@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `japan_idwr`: `get_by_prefecture()` no longer raises `KeyError: 'prefecture'` when a weekly report is missing one or more sentinel tables — unavailable tables are left empty, matching the tolerance of `get_week()` (#104). The `get_disease_series()` "no data" error also no longer renders `WNone` for open-ended week ranges.
 - Added the missing `GMPDAccessor` export to `epidatasets.sources` (`TYPE_CHECKING` imports and `__all__`)
 
 ## [0.9.0] - 2026-10-20
