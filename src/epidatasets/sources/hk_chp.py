@@ -400,7 +400,7 @@ class HongKongCHPAccessor(BaseAccessor):
 
     def get_covid_situation(
         self,
-        date_range: tuple[str, str] | None = None,
+        date_range: tuple[str | None, str | None] | None = None,
     ) -> pd.DataFrame:
         """
         Get the daily COVID-19 situation time series for Hong Kong.
@@ -410,7 +410,9 @@ class HongKongCHPAccessor(BaseAccessor):
 
         Args:
             date_range: Optional ``(start, end)`` date strings
-                (``YYYY-MM-DD``) to filter the series.
+                (``YYYY-MM-DD``) to filter the series.  Either bound may
+                be ``None`` to leave that side of the window open
+                (e.g. ``(start, None)`` means "from ``start`` onwards").
 
         Returns:
             DataFrame with one row per reporting day and normalized column
@@ -433,10 +435,12 @@ class HongKongCHPAccessor(BaseAccessor):
 
         if date_range is not None:
             start, end = date_range
-            df = df[
-                (df["date"] >= pd.Timestamp(start))
-                & (df["date"] <= pd.Timestamp(end))
-            ]
+            mask = pd.Series(True, index=df.index)
+            if start is not None:
+                mask &= df["date"] >= pd.Timestamp(start)
+            if end is not None:
+                mask &= df["date"] <= pd.Timestamp(end)
+            df = df[mask]
 
         df = df.sort_values("date").reset_index(drop=True)
         df["data_source"] = "HK CHP via data.gov.hk"
