@@ -685,24 +685,25 @@ class JapanIDWRAccessor(BaseAccessor):
         Returns
         -------
         WeeklyReport
-            All tables filtered to the requested prefecture.
+            All tables filtered to the requested prefecture.  Tables that
+            ``get_week`` could not retrieve (see its warning behaviour)
+            are left empty rather than raising.
+
+        Raises:
+            ValueError: If the prefecture name is not recognised.
         """
         official = self._resolve_prefecture(prefecture)
         report = self.get_week(year, week, use_cache=use_cache)
-        report.notifiable_diseases = report.notifiable_diseases[
-            report.notifiable_diseases["prefecture"] == official
-        ]
-        report.sentinel_diseases = report.sentinel_diseases[
-            report.sentinel_diseases["prefecture"] == official
-        ]
-        report.sentinel_diseases_delayed = report.sentinel_diseases_delayed[
-            report.sentinel_diseases_delayed["prefecture"] == official
-        ]
-        report.sentinel_diseases_cumulative = (
-            report.sentinel_diseases_cumulative[
-                report.sentinel_diseases_cumulative["prefecture"] == official
-            ]
-        )
+        for attr in (
+            "notifiable_diseases",
+            "sentinel_diseases",
+            "sentinel_diseases_delayed",
+            "sentinel_diseases_cumulative",
+        ):
+            df = getattr(report, attr)
+            if df.empty or "prefecture" not in df.columns:
+                continue
+            setattr(report, attr, df[df["prefecture"] == official])
         return report
 
     def get_disease_series(
@@ -775,9 +776,12 @@ class JapanIDWRAccessor(BaseAccessor):
                 frames.append(sub)
 
         if not frames:
+            end_label = (
+                f"{end_year}-W{end_week}" if end_week is not None else str(end_year)
+            )
             raise JapanIDWRDataError(
                 f"No data found for disease {disease!r} in "
-                f"{start_year}-W{start_week}..{end_year}-W{end_week}."
+                f"{start_year}-W{start_week}..{end_label}."
             )
         return pd.concat(frames, ignore_index=True)
 

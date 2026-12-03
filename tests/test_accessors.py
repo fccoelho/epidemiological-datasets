@@ -2826,6 +2826,37 @@ class TestJapanIDWR:
         assert len(report.notifiable_diseases) == 3
 
     @responses.activate
+    def test_get_by_prefecture_tolerates_missing_sentinel_tables(self, accessor):
+        # regression: get_by_prefecture used to raise KeyError('prefecture')
+        # when get_week had warned about an unavailable sentinel table
+        # (issue #104)
+        responses.add(
+            responses.GET,
+            f"{self.BASE}/2026/32/zensu32.csv",
+            body=self._fixture("zensu32.csv"),
+            status=200,
+        )
+        for table in ("teiten", "teitenari", "teitenrui"):
+            responses.add(
+                responses.GET,
+                f"{self.BASE}/2026/32/{table}32.csv",
+                body="Not Found",
+                status=404,
+            )
+        report = accessor.get_by_prefecture("kyoto", 2026, 32, use_cache=False)
+
+        assert set(report.notifiable_diseases["prefecture"]) == {"Kyoto"}
+        # the unavailable sentinel tables stay empty, as in get_week()
+        for attr in (
+            "sentinel_diseases",
+            "sentinel_diseases_delayed",
+            "sentinel_diseases_cumulative",
+        ):
+            df = getattr(report, attr)
+            assert df.empty
+            assert list(df.columns) == []
+
+    @responses.activate
     def test_get_disease_series(self, accessor):
         body = self._fixture("zensu32.csv")
         for week in (31, 32):
