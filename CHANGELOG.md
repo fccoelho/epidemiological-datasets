@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `singapore_moh` / `singapore_nea`: upstream data.gov.sg outages no longer silently return synthetic sample data (#108). `get_cases()`, `list_epi_weeks()` (and therefore `get_dengue_cases()` / `get_summary()`) now raise `SingaporeMOHDataError`, and `get_dengue_clusters()` (and therefore `get_cluster_summary()`) raises `SingaporeNEADataError`, instead of returning fabricated frames — the outage previously also wrote the synthetic frame to the disk cache, which kept being served for up to a day after the API recovered. Synthetic sample data is now opt-in via `allow_sample=True`, in which case the frame is marked `df.attrs["synthetic"] = True` and never cached; `list_diseases()` keeps its static-list fallback but now marks it `df.attrs["source"] = "static_list"` (live data is marked `"data.gov.sg"`).
+- `hk_chp`: `get_covid_situation()` now treats `None` bounds in `date_range` as an open-ended window — `(start, None)` means "from `start` onwards", `(None, end)` means "up to `end`" — instead of silently returning an empty DataFrame (#105).
+- `japan_idwr`: `get_by_prefecture()` no longer raises `KeyError: 'prefecture'` when a weekly report is missing one or more sentinel tables — unavailable tables are left empty, matching the tolerance of `get_week()` (#104). The `get_disease_series()` "no data" error also no longer renders `WNone` for open-ended week ranges.
 - Added the missing `GMPDAccessor` export to `epidatasets.sources` (`TYPE_CHECKING` imports and `__all__`)
 
 ## [0.9.0] - 2026-10-20
