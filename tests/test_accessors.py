@@ -1289,6 +1289,30 @@ class TestHongKongCHP:
         assert len(df) == 3
         assert df["date"].iloc[0] == pd.Timestamp("2020-01-09")
 
+    def test_get_covid_situation_open_ended_date_range(self, tmp_path):
+        # regression: a None bound used to produce NaT comparisons and
+        # silently return an empty DataFrame (issue #105)
+        accessor = self._accessor(tmp_path)
+        with responses.RequestsMock() as rsps:
+            self._register_covid_csv(rsps)
+            from_start = accessor.get_covid_situation(
+                date_range=("2020-01-09", None)
+            )
+            until_end = accessor.get_covid_situation(
+                date_range=(None, "2020-01-10")
+            )
+            both_none = accessor.get_covid_situation(
+                date_range=(None, None)
+            )
+        assert len(from_start) == 4
+        assert from_start["date"].iloc[0] == pd.Timestamp("2020-01-09")
+
+        assert len(until_end) == 3
+        assert until_end["date"].iloc[-1] == pd.Timestamp("2020-01-10")
+
+        # (None, None) is equivalent to no filter at all
+        assert len(both_none) == 5
+
 
 class TestIndiaIDSP:
     def test_initialization(self):
