@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 import pytest
@@ -1671,6 +1672,105 @@ class TestSingaporeMOH:
         assert df["no._of_cases"].dtype.kind in {"i", "u"}
         assert "Dengue Fever" in df["disease"].values
 
+    # ------------------------------------------------------------------
+    # regression: silent synthetic fallback on API outage (issue #108)
+    # ------------------------------------------------------------------
+    def _tmp_accessor(self, tmp_path):
+        from epidatasets.sources.singapore_moh import SingaporeMOHAccessor
+
+        return SingaporeMOHAccessor(cache_dir=str(tmp_path))
+
+    def test_get_cases_raises_on_api_outage(self, tmp_path):
+        from epidatasets.sources.singapore_moh import (
+            SingaporeMOHAccessor,
+            SingaporeMOHDataError,
+        )
+
+        accessor = self._tmp_accessor(tmp_path)
+        with patch.object(
+            SingaporeMOHAccessor,
+            "_fetch_all",
+            side_effect=RuntimeError(
+                "Failed to query data.gov.sg API: timeout"
+            ),
+        ):
+            with pytest.raises(SingaporeMOHDataError, match="data.gov.sg"):
+                accessor.get_cases()
+        # the failure must not poison the disk cache
+        assert not list(tmp_path.glob("cases_*.parquet"))
+
+    def test_get_cases_allow_sample_returns_marked_frame(self, tmp_path):
+        from epidatasets.sources.singapore_moh import SingaporeMOHAccessor
+
+        accessor = self._tmp_accessor(tmp_path)
+        with patch.object(
+            SingaporeMOHAccessor,
+            "_fetch_all",
+            side_effect=RuntimeError("data.gov.sg down"),
+        ):
+            df = accessor.get_cases(allow_sample=True)
+
+        assert not df.empty
+        assert df.attrs["synthetic"] is True
+        # synthetic frames must never be cached
+        assert not list(tmp_path.glob("cases_*.parquet"))
+
+    def test_list_epi_weeks_raises_on_api_outage(self, tmp_path):
+        from epidatasets.sources.singapore_moh import (
+            SingaporeMOHAccessor,
+            SingaporeMOHDataError,
+        )
+
+        accessor = self._tmp_accessor(tmp_path)
+        with patch.object(
+            SingaporeMOHAccessor,
+            "_fetch_all",
+            side_effect=RuntimeError("data.gov.sg down"),
+        ):
+            with pytest.raises(SingaporeMOHDataError):
+                accessor.list_epi_weeks()
+
+    def test_list_diseases_marks_static_fallback(self, tmp_path):
+        from epidatasets.sources.singapore_moh import SingaporeMOHAccessor
+
+        accessor = self._tmp_accessor(tmp_path)
+        with patch.object(
+            SingaporeMOHAccessor,
+            "_fetch_all",
+            side_effect=RuntimeError("data.gov.sg down"),
+        ):
+            diseases = accessor.list_diseases()
+
+        assert not diseases.empty
+        assert diseases.attrs["source"] == "static_list"
+        assert "record_count" not in diseases.columns
+
+    def test_recovery_after_outage_returns_real_data(self, tmp_path):
+        # regression: an outage used to write the synthetic frame to the
+        # cache, which kept being served even after the API recovered
+        from epidatasets.sources.singapore_moh import SingaporeMOHAccessor
+
+        accessor = self._tmp_accessor(tmp_path)
+        with patch.object(
+            SingaporeMOHAccessor,
+            "_fetch_all",
+            side_effect=RuntimeError("data.gov.sg down"),
+        ):
+            accessor.get_cases(allow_sample=True)
+
+        real = pd.DataFrame(
+            {"epi_week": ["2012-W01"], "disease": ["Cholera"],
+             "no._of_cases": [1]}
+        )
+        with patch.object(
+            SingaporeMOHAccessor, "_fetch_all", return_value=real.copy()
+        ):
+            again = accessor.get_cases()
+
+        assert len(again) == 1
+        assert again["epi_week"].iloc[0] == "2012-W01"
+        assert "synthetic" not in again.attrs
+
     def test_normalise_coerces_numeric(self, accessor):
         from epidatasets.sources.singapore_moh import SingaporeMOHAccessor
         raw = pd.DataFrame(
@@ -1754,6 +1854,45 @@ class TestSingaporeNEA:
         assert not df.empty
         assert "case_size" in df.columns
         assert "locality" in df.columns
+
+    # ------------------------------------------------------------------
+    # regression: silent synthetic fallback on API outage (issue #108)
+    # ------------------------------------------------------------------
+    def test_get_dengue_clusters_raises_on_api_outage(self, tmp_path):
+        from epidatasets.sources.singapore_nea import (
+            SingaporeNEAAccessor,
+            SingaporeNEADataError,
+        )
+
+        accessor = SingaporeNEAAccessor(cache_dir=str(tmp_path))
+        with patch.object(
+            SingaporeNEAAccessor,
+            "_download_geojson",
+            side_effect=RuntimeError("data.gov.sg down"),
+        ):
+            with pytest.raises(SingaporeNEADataError, match="data.gov.sg"):
+                accessor.get_dengue_clusters()
+            # the summary helper goes through get_dengue_clusters()
+            with pytest.raises(SingaporeNEADataError):
+                accessor.get_cluster_summary()
+        # the failure must not poison the geojson cache
+        assert not list(tmp_path.glob("clusters.json"))
+
+    def test_get_dengue_clusters_allow_sample_marked(self, tmp_path):
+        from epidatasets.sources.singapore_nea import SingaporeNEAAccessor
+
+        accessor = SingaporeNEAAccessor(cache_dir=str(tmp_path))
+        with patch.object(
+            SingaporeNEAAccessor,
+            "_download_geojson",
+            side_effect=RuntimeError("data.gov.sg down"),
+        ):
+            df = accessor.get_dengue_clusters(allow_sample=True)
+
+        assert len(df) == 3
+        assert df.attrs["synthetic"] is True
+        # synthetic frames must never be cached
+        assert not list(tmp_path.glob("clusters.json"))
 
     def test_parse_nea_date(self, accessor):
         from epidatasets.sources.singapore_nea import _parse_nea_date

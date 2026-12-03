@@ -58,6 +58,14 @@ except ImportError:
     HAS_GEOPANDAS = False
 
 
+class SingaporeNEADataError(Exception):
+    """
+    Raised when a NEA dataset (e.g. active dengue clusters) cannot be
+    retrieved from data.gov.sg (after retries) and sample data was not
+    explicitly requested via ``allow_sample=True``.
+    """
+
+
 class SingaporeNEAAccessor(BaseAccessor):
     """
     Accessor for Singapore NEA dengue surveillance and vector-control data.
@@ -393,6 +401,7 @@ class SingaporeNEAAccessor(BaseAccessor):
         self,
         min_cases: int | None = None,
         use_cache: bool = True,
+        allow_sample: bool = False,
     ) -> pd.DataFrame:
         """
         Fetch the current active dengue clusters from NEA.
@@ -406,6 +415,11 @@ class SingaporeNEAAccessor(BaseAccessor):
             Filter to clusters with at least this many cases.
         use_cache : bool
             If True (default), return a cached copy (< 6 hours old).
+        allow_sample : bool
+            If True, return marked synthetic sample clusters
+            (``df.attrs["synthetic"] = True``) when the API cannot be
+            reached, instead of raising.  Sample frames are never written
+            to the cache.  Default False: an upstream outage raises.
 
         Returns
         -------
@@ -413,6 +427,10 @@ class SingaporeNEAAccessor(BaseAccessor):
             Columns include ``locality``, ``case_size``, ``name``,
             ``homes``, ``public_places``, ``construction_sites``,
             ``update_date``, ``longitude``, ``latitude``.
+
+        Raises:
+            SingaporeNEADataError: If the API cannot be reached and
+                ``allow_sample`` is False.
         """
         cache_key = "clusters"
         geojson = None
@@ -424,11 +442,21 @@ class SingaporeNEAAccessor(BaseAccessor):
         if geojson is None:
             try:
                 geojson = self._download_geojson(self.DENGUE_CLUSTERS_ID)
-            except RuntimeError:
+            except RuntimeError as exc:
+                if not allow_sample:
+                    raise SingaporeNEADataError(
+                        "Could not retrieve dengue clusters from "
+                        "data.gov.sg and sample data was not requested; "
+                        "pass allow_sample=True to return marked "
+                        "synthetic data instead."
+                    ) from exc
                 logger.warning(
-                    "SingaporeNEA: API unavailable, returning sample clusters"
+                    "SingaporeNEA: API unavailable, returning marked "
+                    "sample clusters (attrs['synthetic']=True)"
                 )
-                return self._sample_clusters()
+                df = self._sample_clusters()
+                df.attrs["synthetic"] = True
+                return df
 
             if use_cache:
                 self._save_geojson_cache(cache_key, geojson)
@@ -753,7 +781,13 @@ class SingaporeNEAAccessor(BaseAccessor):
     # Sample / fallback data
     # ------------------------------------------------------------------
     def _sample_clusters(self) -> pd.DataFrame:
-        """Representative sample dengue cluster data for Singapore."""
+        """Representative synthetic sample dengue cluster data.
+
+        Only served when the caller explicitly opts in via
+        ``get_dengue_clusters(..., allow_sample=True)``; the resulting
+        frame is marked with ``attrs["synthetic"] = True`` and never
+        cached.
+        """
         return pd.DataFrame(
             [
                 {

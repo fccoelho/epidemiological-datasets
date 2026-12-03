@@ -45,6 +45,14 @@ from epidatasets._base import BaseAccessor
 logger = logging.getLogger(__name__)
 
 
+class SingaporeMOHDataError(Exception):
+    """
+    Raised when the Weekly Infectious Disease Bulletin cannot be retrieved
+    from data.gov.sg (after retries) and sample data was not explicitly
+    requested via ``allow_sample=True``.
+    """
+
+
 class SingaporeMOHAccessor(BaseAccessor):
     """
     Accessor for the Singapore MOH Weekly Infectious Disease Bulletin Cases.
@@ -306,7 +314,11 @@ class SingaporeMOHAccessor(BaseAccessor):
         -------
         pd.DataFrame
             Columns ``disease`` and ``record_count`` (number of epi-weeks
-            in which the disease appears).
+            in which the disease appears).  If the API cannot be reached,
+            the official static notifiable-disease list is returned
+            instead (without ``record_count``); check ``df.attrs["source"]``
+            — ``"data.gov.sg"`` for live data, ``"static_list"`` for the
+            fallback.
         """
         cache_path = self.cache_dir / "diseases.parquet"
         if not refresh and cache_path.exists():
@@ -322,12 +334,14 @@ class SingaporeMOHAccessor(BaseAccessor):
                 "SingaporeMOHAccessor: falling back to static disease list: %s",
                 exc,
             )
-            return pd.DataFrame(
-                {"disease": self.NOTIFIABLE_DISEASES}
-            )
+            fallback = pd.DataFrame({"disease": self.NOTIFIABLE_DISEASES})
+            fallback.attrs["source"] = "static_list"
+            return fallback
 
         if df.empty:
-            return pd.DataFrame({"disease": self.NOTIFIABLE_DISEASES})
+            fallback = pd.DataFrame({"disease": self.NOTIFIABLE_DISEASES})
+            fallback.attrs["source"] = "static_list"
+            return fallback
 
         summary = (
             df.groupby("disease")["epi_week"]
@@ -336,6 +350,7 @@ class SingaporeMOHAccessor(BaseAccessor):
             .sort_values("disease")
             .reset_index(drop=True)
         )
+        summary.attrs["source"] = "data.gov.sg"
         try:
             summary.to_parquet(cache_path, index=False)
         except Exception:
@@ -343,14 +358,18 @@ class SingaporeMOHAccessor(BaseAccessor):
         return summary
 
     def list_epi_weeks(self) -> pd.DataFrame:
-        """Return the distinct epidemiological weeks covered by the dataset."""
+        """
+        Return the distinct epidemiological weeks covered by the dataset.
+
+        Raises:
+            SingaporeMOHDataError: If the API cannot be reached.
+        """
         try:
             df = self._fetch_all(fields=["epi_week"])
         except RuntimeError as exc:
-            logger.warning(
-                "SingaporeMOHAccessor: using sample epi-weeks: %s", exc
-            )
-            return self._sample_data()["epi_week"].drop_duplicates().to_frame()
+            raise SingaporeMOHDataError(
+                "Could not retrieve the epi-week list from data.gov.sg."
+            ) from exc
 
         if df.empty:
             return pd.DataFrame(columns=["epi_week"])
@@ -374,6 +393,7 @@ class SingaporeMOHAccessor(BaseAccessor):
         epi_week: str | list[str] | None = None,
         use_cache: bool = True,
         max_records: int | None = None,
+        allow_sample: bool = False,
     ) -> pd.DataFrame:
         """
         Fetch weekly infectious disease bulletin cases.
@@ -392,12 +412,21 @@ class SingaporeMOHAccessor(BaseAccessor):
             If True (default), return a cached copy when available.
         max_records : int, optional
             Cap on the total number of records returned.
+        allow_sample : bool
+            If True, return marked synthetic sample data
+            (``df.attrs["synthetic"] = True``) when the API cannot be
+            reached, instead of raising.  Sample frames are never written
+            to the cache.  Default False: an upstream outage raises.
 
         Returns
         -------
         pd.DataFrame
             Columns: ``epi_week``, ``disease``, ``no._of_cases``.  When
             ``years`` is given, a ``year`` column is added.
+
+        Raises:
+            SingaporeMOHDataError: If the API cannot be reached and
+                ``allow_sample`` is False.
         """
         filters: dict[str, str | int] = {}
 
@@ -428,13 +457,22 @@ class SingaporeMOHAccessor(BaseAccessor):
             if df is not None:
                 return df
 
+        synthetic = False
         try:
             df = self._fetch_all(filters=filters, max_records=max_records)
-        except RuntimeError:
+        except RuntimeError as exc:
+            if not allow_sample:
+                raise SingaporeMOHDataError(
+                    "Could not retrieve cases from data.gov.sg and sample "
+                    "data was not requested; pass allow_sample=True to "
+                    "return marked synthetic data instead."
+                ) from exc
             logger.warning(
-                "SingaporeMOHAccessor: API unavailable, returning sample data"
+                "SingaporeMOHAccessor: API unavailable, returning marked "
+                "sample data (attrs['synthetic']=True)"
             )
             df = self._sample_data()
+            synthetic = True
 
         if years is not None and not df.empty and "epi_week" in df.columns:
             wanted = set(_as_list(years))
@@ -453,7 +491,9 @@ class SingaporeMOHAccessor(BaseAccessor):
             wanted_diseases = set(_as_list(disease))
             df = df[df["disease"].isin(wanted_diseases)].reset_index(drop=True)
 
-        if use_cache:
+        if synthetic:
+            df.attrs["synthetic"] = True
+        elif use_cache:
             self._save_cache(cache_key, df)
         return df
 
@@ -544,7 +584,12 @@ class SingaporeMOHAccessor(BaseAccessor):
     # Sample / fallback data
     # ------------------------------------------------------------------
     def _sample_data(self) -> pd.DataFrame:
-        """Return representative sample data for Singapore (fallback)."""
+        """Return representative synthetic sample data for Singapore.
+
+        Only served when the caller explicitly opts in via
+        ``get_cases(..., allow_sample=True)``; the resulting frame is
+        marked with ``attrs["synthetic"] = True`` and never cached.
+        """
         weeks = [f"2020-W{w:02d}" for w in range(1, 14)]
         diseases = [
             "Dengue Fever",
