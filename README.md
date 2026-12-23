@@ -192,6 +192,7 @@ epidemiological-datasets/
 │   │   ├── colombia_ins.py
 │   │   ├── copernicus_cds.py
 │   │   ├── datasus_pysus.py
+│   │   ├── ecdc_atlas.py
 │   │   ├── ecdc_opendata.py
 │   │   ├── eid2.py
 │   │   ├── epipulse.py
@@ -291,8 +292,8 @@ epidemiological-datasets/
 
 | Dataset | Description | Update Frequency | Access Level | Module |
 |---------|-------------|------------------|--------------|--------|
-| [ECDC EpiPulse](https://epipulse.ecdc.europa.eu/) | European surveillance portal (53 countries, 50+ diseases) | Daily/Weekly | Registration | `epidatasets.sources.epipulse` |
-| [ECDC Open Data](https://atlas.ecdc.europa.eu/) | Infectious disease surveillance (50+ diseases, 30 countries) | Weekly | Open | `epidatasets.sources.ecdc_opendata` |
+| [ECDC EpiPulse](https://epipulse.ecdc.europa.eu/) | European surveillance portal (aggregate case data served via the ECDC Atlas API; line-list/event data by ECDC request) | Daily/Weekly | Registration* | `epidatasets.sources.epipulse` |
+| [ECDC Surveillance Atlas](https://atlas.ecdc.europa.eu/) | Real TESSy-based surveillance for 79 topics across EU/EEA countries (annual; weekly seasonal datasets), incl. West Nile, dengue, chikungunya, Zika + WNF NUTS3 season reports and travel-associated dengue data | Weekly/Annual | Open | `epidatasets.sources.ecdc_atlas` |
 | [ECDC RespiCast](https://www.ecdc.europa.eu/en/publications-data/european-respiratory-diseases-forecasting-hub-respicast) | Respiratory disease forecasting hub | Weekly | Open | `epidatasets.sources.respicast` |
 | [Eurostat Health](https://ec.europa.eu/eurostat/web/health) | EU health statistics | Annual | Open | `epidatasets.sources.eurostat` |
 | [UK Health Security Agency](https://www.gov.uk/government/collections/health-protection-data) | UK health data | Weekly | Open | `epidatasets.sources.ukhsa` |
@@ -713,6 +714,39 @@ eid2.list_regions(country="brazil")
 raw = eid2.get_raw_interactions_2022(cargo="zika virus")
 ```
 
+### Example 14: European arbovirus surveillance (ECDC Atlas)
+
+> **Attribution required:** "Data provided by ECDC based on data reported
+> by EU/EEA Member States" (`df.attrs["attribution"]`).
+
+```python
+from epidatasets.sources.ecdc_atlas import ECDCAtlasAccessor
+
+atlas = ECDCAtlasAccessor()
+
+# Annual reported dengue cases by EU/EEA country (real TESSy aggregates)
+dengue = atlas.get_disease_data("Dengue", years=[2023, 2024])
+
+# Autochthonous transmission only
+local = atlas.get_disease_data(
+    "Dengue", years=[2024], population="Locally acquired cases"
+)
+
+# Italy's record 2025 West Nile season, NUTS3 resolution
+wnf = atlas.get_disease_data(
+    "West Nile virus", countries=["IT"], years=[2025]
+)
+wnf_season = atlas.get_wnf_season_report(2025)   # ECDC monthly-report table
+atlas.list_wnf_season_reports()                  # seasons in the archive
+
+# Travel-associated dengue by place of infection
+travel = atlas.get_dengue_travel_cases(period="all")
+
+# Any other Atlas topic works the same way
+measles = atlas.get_disease_data("Measles", years=[2023])
+atlas.list_health_topics()                       # 79 topics
+```
+
 ## 📊 Available Sources
 
 | Source Name | Class | Extra | Description |
@@ -725,8 +759,9 @@ raw = eid2.get_raw_interactions_2022(cargo="zika virus")
 | `copernicus_cds` | `CopernicusCDSAccessor` | `[climate]` | Copernicus Climate Data Store |
 | `datasus` | `DataSUSAccessor` | `[brazil]` | Brazilian DATASUS/SINAN (via PySUS) |
 | `disease_sh` | `DiseaseShAccessor` | — | disease.sh global COVID-19 & influenza statistics |
-| `ecdc` | `ECDCOpenDataAccessor` | — | ECDC infectious disease data |
-| `epipulse` | `EpiPulseAccessor` | — | ECDC EpiPulse surveillance portal |
+| `ecdc` | `ECDCOpenDataAccessor` | — | ECDC Open Data (deprecated alias for `ecdc_atlas`) |
+| `ecdc_atlas` | `ECDCAtlasAccessor` | — | ECDC Surveillance Atlas REST API: real TESSy-based incidence for 79 topics in EU/EEA countries — arboviruses (West Nile, dengue, chikungunya, Zika, TBE...), annual + weekly seasonal, NUTS3 WNF season reports, travel-associated dengue |
+| `epipulse` | `EpiPulseAccessor` | — | ECDC EpiPulse surveillance portal (aggregates via ECDC Atlas API) |
 | `eurostat` | `EurostatAccessor` | `[eurostat]` | EU health statistics |
 | `global_health` | `GlobalHealthAccessor` | — | Global.health pandemic linelist data |
 | `gmpd` | `GMPDAccessor` | — | Global Mammal Parasite Database (wild mammals) |
@@ -828,7 +863,7 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for deta
 - **Data sources:** 43 registered (via plugin registry)
 - **Countries covered:** 100+
 - **Optional extras:** 15 (`who`, `brazil`, `eurostat`, `earthengine`, `climate`, `geo`, `viz`, `genomics`, `cli`, `worldbank`, `search`, `scraping`, `gisaid`, `pdf`, `news`)
-- **Example notebooks:** 51
+- **Example notebooks:** 52
 - **Documentation:** [epidatasets.readthedocs.io](https://epidatasets.readthedocs.io)
 
 ## 📚 Citation

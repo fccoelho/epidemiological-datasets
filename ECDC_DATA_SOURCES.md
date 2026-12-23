@@ -62,11 +62,13 @@
 - Global Health ✅
 
 ### ❌ Faltantes (Prioridade para implementação):
-1. **EpiPulse** - Portal principal ECDC
-2. **ERVISS** - Dados respiratórios semanais
-3. **ECDC Atlas** - Dados históricos completos
-4. **RespiCast** - Previsões/modelos
-5. **ESAC-Net** - Consumo antimicrobiano
+1. **ERVISS** - Dados respiratórios semanais
+2. **ESAC-Net** - Consumo antimicrobiano
+
+### ✅ Implementados desde a análise original:
+1. **EpiPulse** — implementado (`epipulse`): agregados via API do Atlas ECDC; dados linha-a-linha requerem solicitação à ECDC
+2. **ECDC Atlas** — implementado (`ecdc_atlas`): API REST real do AtlasService (sem autenticação), incluindo arboviroses (West Nile, dengue, chikungunya, Zika), relatórios sazonais de WNF por NUTS3 e CSVs de dengue associada a viagens
+3. **RespiCast** — implementado (`respicast`)
 
 ## Issues para Criar
 

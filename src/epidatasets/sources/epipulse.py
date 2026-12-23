@@ -1,106 +1,167 @@
 """
 ECDC EpiPulse Data Accessor
 
-This module provides access to infectious disease surveillance data from ECDC's
-EpiPulse - the European surveillance portal for infectious diseases.
+EpiPulse is the European surveillance portal for infectious diseases
+(https://epipulse.ecdc.europa.eu/) integrating indicator-based
+surveillance (TESSy), event-based surveillance and molecular typing
+across the 27 EU Member States + 3 EEA countries (and, for some
+outputs, the whole WHO European Region).
 
-EpiPulse integrates multiple surveillance systems:
-- TESSy (The European Surveillance System)
-- EPIS platforms (Epidemic Intelligence Information System)
-- Event and Threat Management System
+**What is actually accessible programmatically?**
 
-Data Coverage:
-- 27 EU Member States
-- 3 EEA countries (Iceland, Liechtenstein, Norway)
-- WHO European Region (53 countries total)
-- 50+ infectious diseases
+- Aggregate case counts by country/time are collected through the
+  EpiPulse Cases platform and published openly through the **ECDC
+  Surveillance Atlas** (``atlas.ecdc.europa.eu``), whose unauthenticated
+  REST API is wrapped by :class:`ECDCAtlasAccessor`. This accessor
+  delegates such aggregate queries to the Atlas — the numbers are the
+  same TESSy/EpiPulse Case-based data.
+- Line-level/microdata and event-based surveillance are **not**
+  publicly downloadable: they require registration in the EpiPulse
+  portal or a third-party data request to
+  ``data.access@ecdc.europa.eu`` (see
+  https://www.ecdc.europa.eu/en/publications-data/access-eueea-surveillance-data-third-parties).
+  Requesting those raises :class:`EpiPulseAccessError` with guidance.
 
-Data Sources:
-- EpiPulse Portal: https://epipulse.ecdc.europa.eu/
-- ECDC Website: https://www.ecdc.europa.eu/en/publications-data/epipulse
+Arboviruses under EpiPulse surveillance: West Nile virus infection,
+dengue, chikungunya virus disease, Zika virus infection, tick-borne
+encephalitis, and others.
 
-Update Frequency:
-- Real-time for event-based surveillance
-- Daily/Weekly for indicator-based surveillance (disease-dependent)
-- Annual for comprehensive reports
-
-License: Open Data (EU Public License)
+License: Open Data (EU Public License) — attribution required:
+"Data provided by ECDC based on data reported by EU/EEA Member States."
 
 Author: Flávio Codeço Coelho
 License: MIT
 """
 
+from __future__ import annotations
+
 import logging
-from datetime import datetime, timedelta
-from typing import ClassVar, Dict, List, Optional, Union
-from pathlib import Path
+from typing import ClassVar
 
 import pandas as pd
-import requests
 
 from epidatasets._base import BaseAccessor
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+__all__ = [
+    "EpiPulseAccessor",
+    "EpiPulseAccessError",
+    "get_epipulse_diseases",
+    "get_epipulse_countries",
+    "get_epipulse_cases",
+]
+
+TESSY_ACCESS_GUIDANCE = (
+    "EpiPulse/TESSy line-level and event data are not publicly "
+    "downloadable. Options: (1) aggregate case data via the ECDC "
+    "Surveillance Atlas API — see epidatasets.sources.ecdc_atlas; "
+    "(2) request EU/EEA surveillance data for research from ECDC at "
+    "data.access@ecdc.europa.eu "
+    "(https://www.ecdc.europa.eu/en/publications-data/"
+    "access-eueea-surveillance-data-third-parties)."
+)
+
+#: Mapping from EpiPulse disease names to Atlas health-topic codes.
+#: Aggregate case data for these diseases is served from the Atlas API.
+_ATLAS_TOPIC_BY_DISEASE: dict[str, str] = {
+    "West Nile": "WNF",
+    "West Nile virus infection": "WNF",
+    "Dengue": "DENGUE",
+    "Chikungunya": "CHIK",
+    "Zika": "ZIKA",
+    "Tick-borne encephalitis": "TBE",
+    "TBE": "TBE",
+    "Malaria": "MALA",
+    "Measles": "MEAS",
+    "Mumps": "MUMP",
+    "Rubella": "RUBE",
+    "Pertussis": "PERT",
+    "Diphtheria": "DIPH",
+    "Tetanus": "TETA",
+    "Polio": "POLI",
+    "Hepatitis A": "HEPA",
+    "Hepatitis B": "HEPB",
+    "Hepatitis C": "HEPC",
+    "Influenza": "INFL",
+    "Legionnaires": "LEGI",
+    "Legionnaires' disease": "LEGI",
+    "Tuberculosis": "TUBE",
+    "Q fever": "QFEV",
+    "Brucellosis": "BRUC",
+    "Leptospirosis": "LEPT",
+    "Campylobacteriosis": "CAMP",
+    "Salmonellosis": "SALM",
+    "Shigellosis": "SHIG",
+    "Listeriosis": "LIST",
+    "VTEC": "STEC",
+    "Chlamydia": "CHLAM",
+    "Gonorrhoea": "GONO",
+    "Syphilis": "SYPH",
+    "HIV": "HIV",
+    "Yersiniosis": "YERS",
+    "Rabies": "RABI",
+    "Tularaemia": "TULA",
+    "Yellow fever": "YELF",
+    "Crimean-Congo haemorrhagic fever": "CCHF",
+    "Rift Valley fever": "RIFT",
+}
+
+
+class EpiPulseAccessError(Exception):
+    """Raised for EpiPulse data that has no public download route."""
+
 
 class EpiPulseAccessor(BaseAccessor):
     """
-    Accessor for ECDC EpiPulse - European surveillance portal for infectious diseases.
+    Accessor for ECDC EpiPulse — European surveillance portal.
 
-    Provides access to:
-    - Indicator-based surveillance (case data for 50+ diseases)
-    - Event-based surveillance (public health events and threats)
-    - Molecular typing data (pathogen genomic surveillance)
-    - Whole-genome sequencing data
-
-    Note: EpiPulse requires registration and API key for data access.
-    Register at: https://epipulse.ecdc.europa.eu/
+    Aggregate case counts are delegated to the ECDC Surveillance Atlas
+    REST API (same TESSy/EpiPulse Case-based data). Fine-grained
+    (line-list) and event-based data require ECDC registration or a
+    data-access request — :meth:`get_events` raises with guidance.
 
     Example:
-        >>> epipulse = EpiPulseAccessor(api_key="your_api_key")
+        >>> from epidatasets.sources.epipulse import EpiPulseAccessor
+        >>> epipulse = EpiPulseAccessor()
         >>>
-        >>> # Get available diseases
-        >>> diseases = epipulse.get_available_diseases()
+        >>> epipulse.get_available_diseases()   # incl. the arboviruses
+        >>> epipulse.get_available_countries()  # EU/EEA (30) + neighbours
         >>>
-        >>> # Get COVID-19 data for Germany
-        >>> covid = epipulse.get_cases(
-        ...     disease="COVID-19",
-        ...     country="Germany",
-        ...     start_date="2024-01-01",
-        ...     end_date="2024-12-31"
-        ... )
+        >>> # Aggregate dengue cases by country (via the Atlas API)
+        >>> dengue = epipulse.get_cases("Dengue", year=2024)
         >>>
-        >>> # Get data for all EU countries
-        >>> measles_eu = epipulse.get_cases(
-        ...     disease="Measles",
-        ...     region="EU",
-        ...     year=2023
+        >>> # Autochthonous West Nile cases in the EU/EEA
+        >>> wnf = epipulse.get_cases(
+        ...     "West Nile", year=2025,
+        ...     population="Locally acquired cases",
         ... )
 
     Data Sources:
-        - EpiPulse Portal: https://epipulse.ecdc.europa.eu/
-        - ECDC Data Portal: https://www.ecdc.europa.eu/en/data
+        - EpiPulse portal: https://epipulse.ecdc.europa.eu/
+        - ECDC Surveillance Atlas (public aggregates):
+          https://atlas.ecdc.europa.eu/public/index.aspx
+        - Third-party TESSy access:
+          https://www.ecdc.europa.eu/en/publications-data/access-eueea-surveillance-data-third-parties
     """
 
     source_name: ClassVar[str] = "epipulse"
-    source_description: ClassVar[str] = "ECDC EpiPulse - European surveillance portal for infectious diseases (TESSy, EPIS)"
+    source_description: ClassVar[str] = (
+        "ECDC EpiPulse - European surveillance portal (TESSy, EpiPulse "
+        "Cases): aggregate case data via the ECDC Surveillance Atlas API; "
+        "line-level and event data require an ECDC data-access request"
+    )
     source_url: ClassVar[str] = "https://epipulse.ecdc.europa.eu/"
 
-    # EpiPulse API base URL
-    API_BASE = "https://epipulse.ecdc.europa.eu/api/v1"
-
-    # ECDC website for public data
-    ECDC_DATA_URL = "https://www.ecdc.europa.eu/en/publications-data"
-
-    # EU/EEA countries (ISO 3166-1 alpha-2 codes)
-    EU_COUNTRIES = {
+    # EU/EEA countries (ISO 3166-1 alpha-2)
+    EU_COUNTRIES: ClassVar[dict[str, str]] = {
         "AT": "Austria",
         "BE": "Belgium",
         "BG": "Bulgaria",
         "HR": "Croatia",
         "CY": "Cyprus",
-        "CZ": "Czech Republic",
+        "CZ": "Czechia",
         "DK": "Denmark",
         "EE": "Estonia",
         "FI": "Finland",
@@ -123,23 +184,27 @@ class EpiPulseAccessor(BaseAccessor):
         "ES": "Spain",
         "SE": "Sweden",
     }
-
-    EEA_COUNTRIES = {
+    EEA_COUNTRIES: ClassVar[dict[str, str]] = {
         "IS": "Iceland",
         "LI": "Liechtenstein",
         "NO": "Norway",
     }
 
-    # Priority diseases with surveillance data
-    DISEASES = {
-        # Respiratory diseases
-        "COVID-19": {"category": "respiratory", "icd10": "U07.1"},
+    #: Priority diseases under EpiPulse surveillance (metadata only).
+    DISEASES: ClassVar[dict[str, dict]] = {
+        # Vector-borne / arboviruses
+        "West Nile": {"category": "vector_borne", "icd10": "A92.3"},
+        "Dengue": {"category": "vector_borne", "icd10": "A90-A91"},
+        "Chikungunya": {"category": "vector_borne", "icd10": "A92.0"},
+        "Zika": {"category": "vector_borne", "icd10": "A92.8"},
+        "Tick-borne encephalitis": {"category": "vector_borne", "icd10": "A84"},
+        "Malaria": {"category": "vector_borne", "icd10": "B50-B54"},
+        # Respiratory
         "Influenza": {"category": "respiratory", "icd10": "J09-J11"},
         "RSV": {"category": "respiratory", "icd10": "J12.1"},
-        "Pneumococcal": {"category": "respiratory", "icd10": "J13"},
         "Legionnaires": {"category": "respiratory", "icd10": "A48.1"},
-        
-        # Vaccine-preventable diseases
+        "Tuberculosis": {"category": "respiratory", "icd10": "A15-A19"},
+        # Vaccine-preventable
         "Measles": {"category": "vaccine_preventable", "icd10": "B05"},
         "Mumps": {"category": "vaccine_preventable", "icd10": "B26"},
         "Rubella": {"category": "vaccine_preventable", "icd10": "B06"},
@@ -147,363 +212,239 @@ class EpiPulseAccessor(BaseAccessor):
         "Diphtheria": {"category": "vaccine_preventable", "icd10": "A36"},
         "Tetanus": {"category": "vaccine_preventable", "icd10": "A33-A35"},
         "Polio": {"category": "vaccine_preventable", "icd10": "A80"},
-        "Hepatitis B": {"category": "vaccine_preventable", "icd10": "B16-B19"},
-        "Varicella": {"category": "vaccine_preventable", "icd10": "B01"},
-        
-        # Food and waterborne diseases
+        # Food- and waterborne
         "Campylobacteriosis": {"category": "foodborne", "icd10": "A04.5"},
         "Salmonellosis": {"category": "foodborne", "icd10": "A02"},
         "Shigellosis": {"category": "foodborne", "icd10": "A03"},
         "VTEC": {"category": "foodborne", "icd10": "A04.3"},
         "Listeriosis": {"category": "foodborne", "icd10": "A32"},
         "Hepatitis A": {"category": "foodborne", "icd10": "B15"},
-        
-        # Sexually transmitted infections
+        # Blood-borne / STI
         "Chlamydia": {"category": "sti", "icd10": "A55-A56"},
         "Gonorrhoea": {"category": "sti", "icd10": "A54"},
         "Syphilis": {"category": "sti", "icd10": "A50-A53"},
         "HIV": {"category": "sti", "icd10": "B20-B24"},
-        
-        # Vector-borne diseases
-        "Lyme": {"category": "vector_borne", "icd10": "A69.2"},
-        "TBE": {"category": "vector_borne", "icd10": "A84"},
-        "Malaria": {"category": "vector_borne", "icd10": "B50-B54"},
-        
-        # Other important diseases
+        "Hepatitis B": {"category": "bloodborne", "icd10": "B16-B19"},
+        "Hepatitis C": {"category": "bloodborne", "icd10": "B17.1-B18.2"},
+        # Zoonoses / other
+        "Q fever": {"category": "zoonotic", "icd10": "A78"},
+        "Brucellosis": {"category": "zoonotic", "icd10": "A23"},
+        "Leptospirosis": {"category": "zoonotic", "icd10": "A27"},
+        "Yellow fever": {"category": "vector_borne", "icd10": "A95"},
+        "Crimean-Congo haemorrhagic fever": {
+            "category": "vector_borne",
+            "icd10": "A98.0",
+        },
+        "Rift Valley fever": {"category": "vector_borne", "icd10": "A92.4"},
         "Mpox": {"category": "other", "icd10": "B04"},
-        "Tuberculosis": {"category": "other", "icd10": "A15-A19"},
-        "Meningococcal": {"category": "other", "icd10": "A39"},
-        "Legionella": {"category": "other", "icd10": "A48.1"},
-        "Q fever": {"category": "other", "icd10": "A78"},
-        "Brucellosis": {"category": "other", "icd10": "A23"},
-        "Leptospirosis": {"category": "other", "icd10": "A27"},
+        "Rabies": {"category": "zoonotic", "icd10": "A82"},
+        "Tularaemia": {"category": "zoonotic", "icd10": "A21"},
+        "Yersiniosis": {"category": "foodborne", "icd10": "A04.6"},
     }
 
-    def list_countries(self) -> pd.DataFrame:
-        return self.get_available_countries(region="all")
-
-    def __init__(self, api_key: Optional[str] = None, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
-        Initialize EpiPulse accessor.
+        Initialize the accessor (no registration needed for aggregates).
 
         Args:
-            api_key: EpiPulse API key. If None, will try to load from environment
-                     variable EPIPULSE_API_KEY or from config file.
-            cache_dir: Directory to cache downloaded data. If None, uses temp directory.
+            cache_dir: Passed through to the underlying ECDC Atlas
+                accessor's response cache (default
+                ``~/.cache/epidatasets/ecdc_atlas``).
         """
-        self.api_key = api_key or self._load_api_key()
-        self.cache_dir = (
-            Path(cache_dir)
-            if cache_dir
-            else Path.home() / ".cache" / "epi_data" / "epipulse"
-        )
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self._cache_ttl = timedelta(hours=24)
+        from epidatasets.sources.ecdc_atlas import ECDCAtlasAccessor
 
-        if not self.api_key:
-            logger.warning(
-                "No API key provided. EpiPulse requires registration. "
-                "Some features may be limited. Register at: "
-                "https://epipulse.ecdc.europa.eu/"
-            )
+        self._atlas = ECDCAtlasAccessor(cache_dir=cache_dir)
 
-    def _load_api_key(self) -> Optional[str]:
-        """Load API key from environment or config file."""
-        import os
-        
-        # Try environment variable first
-        api_key = os.getenv("EPIPULSE_API_KEY")
-        if api_key:
-            return api_key
-        
-        # Try config file
-        config_path = Path.home() / ".nanobot" / "config" / "epipulse.json"
-        if config_path.exists():
-            import json
-            with open(config_path) as f:
-                config = json.load(f)
-                return config.get("api_key")
-        
-        return None
-
-    def _get_cache_path(self, filename: str) -> Path:
-        """Get cache file path."""
-        return self.cache_dir / filename
-
-    def _is_cache_valid(self, cache_path: Path) -> bool:
-        """Check if cache is still valid."""
-        if not cache_path.exists():
-            return False
-        mtime = datetime.fromtimestamp(cache_path.stat().st_mtime)
-        return datetime.now() - mtime < self._cache_ttl
-
-    def _make_request(self, endpoint: str, params: Optional[Dict] = None) -> Dict:
-        """Make authenticated request to EpiPulse API."""
-        url = f"{self.API_BASE}/{endpoint}"
-        headers = {"Accept": "application/json"}
-        
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
-        
-        try:
-            response = requests.get(url, headers=headers, params=params, timeout=30)
-            response.raise_for_status()
-            return response.json()
-        except requests.exceptions.RequestException as e:
-            logger.error(f"API request failed: {e}")
-            raise
+    # ------------------------------------------------------------------
+    # Catalogue
+    # ------------------------------------------------------------------
 
     def get_available_diseases(self) -> pd.DataFrame:
         """
-        Get list of diseases available in EpiPulse.
+        Get the diseases under EpiPulse surveillance.
 
         Returns:
-            DataFrame with disease names, categories, and ICD-10 codes.
+            DataFrame with ``disease``, ``category`` and ``icd10``.
         """
-        diseases_data = []
-        for disease, info in self.DISEASES.items():
-            diseases_data.append({
-                "disease": disease,
-                "category": info["category"],
-                "icd10": info["icd10"],
-            })
-        
-        return pd.DataFrame(diseases_data)
+        rows = [
+            {"disease": name, "category": info["category"], "icd10": info["icd10"]}
+            for name, info in self.DISEASES.items()
+        ]
+        return pd.DataFrame(rows)
 
     def get_available_countries(self, region: str = "all") -> pd.DataFrame:
         """
-        Get list of countries covered by EpiPulse.
+        Get the countries covered by EpiPulse.
 
         Args:
-            region: Filter by region ("EU", "EEA", "all")
-
-        Returns:
-            DataFrame with country codes and names.
+            region: ``"EU"``, ``"EEA"`` or ``"all"`` (default).
         """
-        countries = []
-        
-        if region in ["EU", "all"]:
-            for code, name in self.EU_COUNTRIES.items():
-                countries.append({"code": code, "name": name, "region": "EU"})
-        
-        if region in ["EEA", "all"]:
-            for code, name in self.EEA_COUNTRIES.items():
-                countries.append({"code": code, "name": name, "region": "EEA"})
-        
-        return pd.DataFrame(countries)
+        rows = []
+        if region in ("EU", "all"):
+            rows += [
+                {"code": code, "name": name, "region": "EU/EEA"}
+                for code, name in self.EU_COUNTRIES.items()
+            ]
+        if region in ("EEA", "all"):
+            rows += [
+                {"code": code, "name": name, "region": "EU/EEA"}
+                for code, name in self.EEA_COUNTRIES.items()
+            ]
+        return pd.DataFrame(rows)
+
+    def list_countries(self) -> pd.DataFrame:
+        """Alias for :meth:`get_available_countries`."""
+        return self.get_available_countries()
+
+    # ------------------------------------------------------------------
+    # Aggregate case data (via the ECDC Surveillance Atlas API)
+    # ------------------------------------------------------------------
 
     def get_cases(
         self,
         disease: str,
-        country: Optional[str] = None,
-        region: Optional[str] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        year: Optional[int] = None,
+        country: str | None = None,
+        region: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        year: int | None = None,
+        years: list[int] | None = None,
+        population: str | None = None,
         use_cache: bool = True,
     ) -> pd.DataFrame:
         """
-        Get case data for a specific disease.
+        Get aggregate case counts for a disease (ECDC Atlas-backed).
+
+        Only annual aggregates are published publicly; weekly seasonal
+        data exists for West Nile (see
+        :meth:`ECDCAtlasAccessor.get_wnf_season_report`). ``start_date``
+        / ``end_date`` are interpreted as year filters when given.
 
         Args:
-            disease: Disease name (e.g., "COVID-19", "Measles", "Influenza")
-            country: ISO country code (e.g., "DE", "FR") or country name
-            region: Region filter ("EU", "EEA"). If specified, country is ignored.
-            start_date: Start date (YYYY-MM-DD format)
-            end_date: End date (YYYY-MM-DD format)
-            year: Single year filter (alternative to date range)
-            use_cache: Whether to use cached data if available
+            disease: Disease name (e.g. ``"Dengue"``, ``"West Nile"``).
+            country: ISO 3166-1 alpha-2 code or country name.
+            region: Ignored (the Atlas covers EU/EEA + neighbours).
+            start_date: ``"YYYY"`` or ``"YYYY-MM-DD"`` — start year.
+            end_date: ``"YYYY"`` or ``"YYYY-MM-DD"`` — end year.
+            year: Single year filter.
+            years: Explicit list of years.
+            population: Case population filter (e.g.
+                ``"Locally acquired cases"``, ``"Travel-associated cases"``).
+            use_cache: Use the response cache.
 
         Returns:
-            DataFrame with case data.
-
-        Example:
-            >>> epipulse = EpiPulseAccessor(api_key="your_key")
-            >>> covid = epipulse.get_cases(
-            ...     disease="COVID-19",
-            ...     country="Germany",
-            ...     start_date="2024-01-01",
-            ...     end_date="2024-03-31"
-            ... )
+            Tidy DataFrame (see
+            :meth:`ECDCAtlasAccessor.get_disease_data`).
         """
-        # Validate disease
-        if disease not in self.DISEASES:
-            available = list(self.DISEASES.keys())
-            raise ValueError(f"Unknown disease: {disease}. Available: {available}")
+        topic_code = _ATLAS_TOPIC_BY_DISEASE.get(disease)
+        if topic_code is None:
+            raise EpiPulseAccessError(
+                f"'{disease}' has no public aggregate source in the ECDC "
+                "Surveillance Atlas. " + TESSY_ACCESS_GUIDANCE
+            )
+        year_list = years or ([year] if year else [])
+        if not year_list and (start_date or end_date):
 
-        # Build cache key
-        cache_key = f"{disease}_{country}_{region}_{start_date}_{end_date}_{year}"
-        cache_path = self._get_cache_path(f"cases_{cache_key}.csv")
+            def _year(x: str | None) -> int | None:
+                return int(x[:4]) if x else None
 
-        if use_cache and self._is_cache_valid(cache_path):
-            logger.info(f"Loading cached data from {cache_path}")
-            return pd.read_csv(cache_path)
-
-        # TODO: Implement actual API call when EpiPulse API is available
-        # For now, return sample data structure
-        logger.warning(
-            "EpiPulse API integration is in development. "
-            "This is a placeholder implementation."
+            start_year = _year(start_date)
+            end_year = _year(end_date)
+            if start_year and end_year:
+                year_list = list(range(start_year, end_year + 1))
+            elif start_year or end_year:
+                year_list = [start_year or end_year]
+        countries = [country] if country else None
+        if region:
+            logger.info(
+                "region=%r ignored: Atlas aggregates cover EU/EEA and "
+                "EU-neighbouring countries",
+                region,
+            )
+        return self._atlas.get_disease_data(
+            topic_code,
+            countries=countries,
+            years=year_list or None,
+            population=population,
+            admin_level="country",
+            measure="cases",
+            use_cache=use_cache,
         )
 
-        # Create sample data structure
-        data = self._generate_sample_data(disease, country, start_date, end_date, year)
-        
-        # Cache the result
-        if use_cache:
-            data.to_csv(cache_path, index=False)
-        
-        return data
-
-    def _generate_sample_data(
-        self,
-        disease: str,
-        country: Optional[str],
-        start_date: Optional[str],
-        end_date: Optional[str],
-        year: Optional[int],
-    ) -> pd.DataFrame:
-        """Generate sample data structure (placeholder until API is available)."""
-        import numpy as np
-
-        # Determine date range
-        if year:
-            start = datetime(year, 1, 1)
-            end = datetime(year, 12, 31)
-        elif start_date and end_date:
-            start = datetime.strptime(start_date, "%Y-%m-%d")
-            end = datetime.strptime(end_date, "%Y-%m-%d")
-        else:
-            # Default to last 30 days
-            end = datetime.now()
-            start = end - timedelta(days=30)
-
-        # Generate weekly data points
-        dates = pd.date_range(start=start, end=end, freq="W")
-        
-        # Determine country
-        if country:
-            country_code = country if len(country) == 2 else None
-            country_name = country if len(country) > 2 else self.EU_COUNTRIES.get(country, country)
-        else:
-            country_code = "EU"
-            country_name = "European Union"
-
-        # Generate sample data
-        np.random.seed(42)  # For reproducibility
-        data = {
-            "date": dates,
-            "country_code": [country_code] * len(dates),
-            "country": [country_name] * len(dates),
-            "disease": [disease] * len(dates),
-            "cases": np.random.poisson(lam=100, size=len(dates)),
-            "deaths": np.random.poisson(lam=2, size=len(dates)),
-            "hospitalizations": np.random.poisson(lam=10, size=len(dates)),
-        }
-        
-        return pd.DataFrame(data)
+    # ------------------------------------------------------------------
+    # Non-public data (honest errors, no fabrication)
+    # ------------------------------------------------------------------
 
     def get_events(
         self,
-        category: Optional[str] = None,
-        country: Optional[str] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        status: Optional[str] = None,
+        category: str | None = None,
+        country: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        status: str | None = None,
     ) -> pd.DataFrame:
-        """
-        Get public health events from event-based surveillance.
+        """Not publicly available — raises :class:`EpiPulseAccessError`.
 
-        Args:
-            category: Event category ("outbreak", "threat", "signal")
-            country: Country code or name
-            start_date: Start date (YYYY-MM-DD)
-            end_date: End date (YYYY-MM-DD)
-            status: Event status ("ongoing", "closed", "all")
-
-        Returns:
-            DataFrame with event data.
+        Event-based surveillance signals live inside the restricted
+        EpiPulse portal and the public CDTR reports
+        (https://www.ecdc.europa.eu/en/publications-data/monitoring/weekly-threats-reports).
         """
-        logger.warning(
-            "Event-based surveillance data requires EpiPulse API access. "
-            "This is a placeholder implementation."
+        raise EpiPulseAccessError(
+            "Event-based surveillance data is only available to registered "
+            "EpiPulse users. " + TESSY_ACCESS_GUIDANCE
         )
-        
-        # Return empty DataFrame with correct structure
-        return pd.DataFrame(columns=[
-            "event_id", "title", "category", "country", "date_start",
-            "date_end", "status", "description", "source"
-        ])
+
+    def get_line_list(self, disease: str) -> pd.DataFrame:
+        """Not publicly available — raises :class:`EpiPulseAccessError`."""
+        raise EpiPulseAccessError(
+            f"Line-level data for '{disease}' (TESSy microdata) requires a "
+            "third-party data request. " + TESSY_ACCESS_GUIDANCE
+        )
 
     def get_surveillance_summary(
-        self,
-        country: Optional[str] = None,
-        year: Optional[int] = None,
-    ) -> Dict:
-        """
-        Get surveillance summary for a country or region.
-
-        Args:
-            country: Country code or name
-            year: Year for summary
-
-        Returns:
-            Dictionary with surveillance summary statistics.
-        """
+        self, country: str | None = None, year: int | None = None
+    ) -> dict:
+        """Static metadata about EpiPulse coverage (no fabricated stats)."""
         summary = {
             "source": "ECDC EpiPulse",
-            "coverage": "EU/EEA and WHO European Region",
+            "coverage": "EU/EEA (30 countries); WHO European Region for "
+            "event-based surveillance",
+            "aggregate_data_via": "ECDC Surveillance Atlas API "
+            "(epidatasets 'ecdc_atlas' accessor)",
             "total_countries": len(self.EU_COUNTRIES) + len(self.EEA_COUNTRIES),
             "total_diseases": len(self.DISEASES),
-            "data_last_updated": datetime.now().isoformat(),
         }
-        
         if country:
             summary["country"] = country
         if year:
             summary["year"] = year
-        
         return summary
 
 
-# Convenience functions
+# Convenience functions -------------------------------------------------
+
+
 def get_epipulse_diseases() -> pd.DataFrame:
-    """Get list of diseases available in EpiPulse."""
-    accessor = EpiPulseAccessor()
-    return accessor.get_available_diseases()
+    """Get the list of diseases under EpiPulse surveillance."""
+    return EpiPulseAccessor().get_available_diseases()
 
 
 def get_epipulse_countries(region: str = "all") -> pd.DataFrame:
-    """Get list of countries covered by EpiPulse."""
-    accessor = EpiPulseAccessor()
-    return accessor.get_available_countries(region=region)
+    """Get the countries covered by EpiPulse."""
+    return EpiPulseAccessor().get_available_countries(region=region)
 
 
 def get_epipulse_cases(
     disease: str,
-    country: Optional[str] = None,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    year: Optional[int] = None,
+    country: str | None = None,
+    year: int | None = None,
+    years: list[int] | None = None,
 ) -> pd.DataFrame:
     """
-    Convenience function to get case data from EpiPulse.
+    Convenience function: aggregate case counts via the Atlas API.
 
-    Args:
-        disease: Disease name
-        country: Country code or name
-        start_date: Start date (YYYY-MM-DD)
-        end_date: End date (YYYY-MM-DD)
-        year: Year filter
-
-    Returns:
-        DataFrame with case data.
+    >>> get_epipulse_cases("Dengue", year=2024)
     """
-    accessor = EpiPulseAccessor()
-    return accessor.get_cases(
-        disease=disease,
-        country=country,
-        start_date=start_date,
-        end_date=end_date,
-        year=year,
+    return EpiPulseAccessor().get_cases(
+        disease=disease, country=country, year=year, years=years
     )

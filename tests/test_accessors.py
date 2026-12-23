@@ -2089,6 +2089,8 @@ class TestIndonesiaMOH:
 
 
 class TestECDCAtlas:
+    """Offline smoke tests; full coverage in tests/test_ecdc_atlas.py."""
+
     @pytest.fixture
     def accessor(self):
         from epidatasets.sources.ecdc_atlas import ECDCAtlasAccessor
@@ -2103,39 +2105,24 @@ class TestECDCAtlas:
         assert len(countries) >= 30
         assert "DE" in countries["country_code"].values
 
-    def test_get_available_diseases(self, accessor):
-        diseases = accessor.get_available_diseases()
-        assert len(diseases) >= 50
-        assert "Measles" in diseases["disease"].values
-
-    def test_get_disease_categories(self, accessor):
-        cats = accessor.get_disease_categories()
-        assert len(cats) >= 7
-        assert "vaccine_preventable" in cats["category"].values
-
-    def test_get_disease_data(self, accessor):
-        df = accessor.get_disease_data("Measles", years=[2022])
-        assert len(df) > 0
-        assert (df["disease"] == "Measles").all()
-
-    def test_get_amr_data(self, accessor):
-        df = accessor.get_amr_data(pathogen="E. coli")
-        assert len(df) > 0
-        assert (df["pathogen"] == "E. coli").all()
-
-    def test_get_spatial_data(self, accessor):
-        df = accessor.get_spatial_data("Measles")
-        assert "longitude" in df.columns
-        assert "latitude" in df.columns
-
-    def test_get_summary_statistics(self, accessor):
-        df = accessor.get_summary_statistics()
-        assert "total_cases" in df.columns
-        assert df["total_cases"].sum() > 0
+    def test_arbovirus_catalogue_is_static(self, accessor):
+        # verified Atlas health topics, no network required
+        arbo = accessor.list_arboviruses()
+        assert {"WNF", "DENGUE", "CHIK", "ZIKA", "TBE"} <= set(
+            arbo["disease_code"]
+        )
 
     def test_invalid_disease_raises(self, accessor):
-        with pytest.raises(ValueError):
-            accessor.get_disease_data("NonExistentDisease")
+        import responses as responses_lib
+
+        with responses_lib.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+            rsps.add(
+                responses_lib.GET,
+                f"{accessor.REST_BASE}/GetHealthTopics",
+                body=requests.exceptions.ConnectionError("offline"),
+            )
+            with pytest.raises(ValueError):
+                accessor.get_disease_data("NonExistentDisease")
 
 @pytest.mark.skipif(
     not has_module("ee"), reason="install epidatasets[earthengine] to run these tests"

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ecdc_atlas` accessor rewritten on the **real ECDC Surveillance Atlas REST API** (`atlas.ecdc.europa.eu/public/AtlasService/rest`, unauthenticated JSON, same backend as the Atlas GUI and ECDC's `EpiSignalDetection` R package): live health-topic/dataset/measure discovery with offline fallback to a verified 78-topic catalogue, `get_disease_data()` returning tidy real TESSy-based incidence for any of the 79 topics (including the arboviruses West Nile, dengue, chikungunya, Zika, TBE, CCHF, Rift Valley and yellow fever) with country or NUTS3/GAUL1 resolution, annual and weekly-seasonal temporalities, measure selection (cases / notification rate / age-standardised rate / population) and `MeasurePopulation` filtering (e.g. `"Locally acquired cases"` vs `"Travel-associated cases"`), disk-cached responses (24h data TTL, 7-day discovery TTL, schema-versioned keys), `get_summary_statistics()`, `get_wnf_season_report()` parsing the NUTS3/GAUL1 case table embedded in the ECDC West Nile monthly reports (`wnv-monthly.ecdc.europa.eu`, seasons 2024+), `list_wnf_season_reports()` archive probing, and `get_dengue_travel_cases()` for the travel-associated dengue CSVs by place of infection. All frames carry the mandatory ECDC attribution in `df.attrs`. Mocked `responses` tests with payloads captured from the live API plus live smoke tests behind `@pytest.mark.external_api` (all verified against the live API: France 4,877 dengue cases in 2024, Italy 794 WNF cases in 2025).
+- `epipulse` accessor made honest and useful: the fictional `epipulse.ecdc.europa.eu/api/v1` endpoint, placeholder synthetic `get_cases()` frames and event stubs are gone. `get_cases()` now delegates aggregate queries to the real ECDC Atlas API (documented as such), `get_events()`/`get_line_list()` raise `EpiPulseAccessError` with actionable guidance (EpiPulse registration / `data.access@ecdc.europa.eu` request), the catalogue now includes the arboviruses under EpiPulse surveillance, and the fake `~/.nanobot` API-key config lookup was removed.
+
+### Changed
+
+- `ecdc` accessor (`ECDCOpenDataAccessor`) is now a thin backwards-compatible wrapper delegating to the real `ecdc_atlas` accessor — its previous implementation generated synthetic random data for every query. All data methods emit `DeprecationWarning` pointing to `get_source("ecdc_atlas")`; convenience functions (`get_ecdc_disease_data`, ...) keep working with real data.
+- README Europe section corrected: the ECDC entry now documents the real ECDC Surveillance Atlas accessor (weekly WNF seasonal data, annual arbovirus incidence) instead of implying open data from a placeholder module, and EpiPulse marks aggregate-vs-registration access.
+
+### Removed
+
+- All synthetic sample-data generators from `ecdc_atlas`, `ecdc_opendata` and `epipulse` (random `np.random`/`random` surveillance frames, fabricated AMR tables, hardcoded country centroids). Queries against unreachable upstreams now raise (`ECDCAtlasDataError` / `EpiPulseAccessError`) instead of returning fabricated frames.
+
+
 ## [0.10.0] - 2026-12-03
 
 ### Added

@@ -139,6 +139,7 @@ nav:
       - DEMAS Dados Abertos do SUS: examples/33_DEMAS_Dados_Abertos_SUS.ipynb
       - GMPD Global Mammal Parasite Database: examples/34_GMPD_Global_Mammal_Parasite_Database.ipynb
       - EID2 Enhanced Infectious Diseases Database: examples/51_EID2_Enhanced_Infectious_Diseases_Database.ipynb
+      - ECDC Atlas European Arboviruses: examples/52_ECDC_Atlas_European_Arboviruses.ipynb
       - GISAID: examples/39_gisaid_example.ipynb
       - CDC Open Data (Quick): examples/35_cdc_opendata_example.ipynb
       - ECDC Open Data (Quick): examples/36_ecdc_opendata_example.ipynb
