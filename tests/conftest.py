@@ -44,26 +44,26 @@ def test_cache_dir(tmp_path_factory):
     return tmp_path_factory.mktemp("cache")
 
 
-@pytest.fixture(scope="session", autouse=True)
-def isolated_home(tmp_path_factory):
-    """Point ``~`` at a temporary directory for the whole test session.
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    """Point ``~`` at a fresh temporary directory for every single test.
 
     Every accessor defaults its cache to ``~/.cache/epidatasets/<source>``.
-    With the real home in place, a test that mocks HTTP while using a default
-    accessor persists its fixture payloads there (7-day discovery TTL), and
-    the next real query on that machine reads them back as live data — a
-    mocked dengue catalogue with a single "Reported cases" measure silently
-    removed the locally-acquired / travel-associated split for a week.
+    A test that mocks HTTP while using a default accessor persists its
+    fixture payloads there, and whatever runs next with the real home in
+    place reads them back as live data.
+
+    The directory is per test, not per session, for the same reason inside
+    one run: ``tests/test_accessors.py`` sorts before
+    ``tests/test_ecdc_atlas.py``, and its mocked default-accessor tests
+    handed the live Atlas tests a one-measure dengue catalogue, which
+    removed the locally-acquired / travel-associated split.
+
+    Returns the home directory.
     """
-    home = tmp_path_factory.mktemp("home")
-    saved = {key: os.environ.get(key) for key in ("HOME", "USERPROFILE")}
-    os.environ["HOME"] = str(home)
-    os.environ["USERPROFILE"] = str(home)
-    try:
-        yield home
-    finally:
-        for key, value in saved.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
+    home = tmp_path / "home"
+    home.mkdir()
+    # ``os.path.expanduser("~")`` reads HOME on POSIX and USERPROFILE on Windows.
+    for key in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(key, str(home))
+    return home

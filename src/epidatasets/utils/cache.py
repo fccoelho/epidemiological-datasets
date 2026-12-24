@@ -19,7 +19,9 @@ class CacheManager:
 
     def __init__(self, cache_dir: str = ".cache") -> None:
         self.cache_dir = Path(cache_dir)
-        self.cache_dir.mkdir(exist_ok=True)
+        # parents too: the default locations sit several levels under ``~``
+        # and need not exist yet on a fresh machine.
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def _get_cache_path(self, key: str) -> Path:
         safe_key = key.replace("/", "_").replace(":", "_")
