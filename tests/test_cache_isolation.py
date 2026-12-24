@@ -16,7 +16,6 @@ see its own mock rather than that cache.
 """
 
 import os
-import pwd
 import sys
 from pathlib import Path
 
@@ -91,6 +90,10 @@ def test_the_next_test_sees_its_own_mock_not_the_previous_cache():
 @pytest.mark.skipif(sys.platform == "win32", reason="pwd is POSIX-only")
 def test_the_developers_real_cache_is_never_touched():
     """``~`` during a test is never the account's real home directory."""
+    # Imported here, not at module level: ``pwd`` does not exist on Windows,
+    # and a top-level import made the whole file fail to collect there.
+    import pwd
+
     real_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
 
     assert Path(os.path.expanduser("~")).resolve() != real_home
