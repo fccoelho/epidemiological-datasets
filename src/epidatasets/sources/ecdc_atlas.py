@@ -296,6 +296,11 @@ EU_NEIGHBOURING_COUNTRIES: dict[str, str] = {
 #: ResolutionList TimeUnitCode -> GetMeasuresResults ``timeUnit`` value.
 _TIME_UNIT_PARAM = {"Y": "Year", "M": "Month", "W": "Week", "D": "Day"}
 
+#: ``time_code`` shape per granularity. With empty ``timeCodes`` the API
+#: answers with every granularity it holds (annual *and* monthly codes in
+#: ``CURRENT.GENERAL``), and a frame mixing them double-counts under ``sum()``.
+_TIME_CODE_PATTERN = {"annual": r"\d{4}", "weekly": r"\d{4}-W\d{1,2}"}
+
 
 class ECDCAtlasDataError(Exception):
     """Raised when the ECDC Atlas API is unreachable or returns bad data."""
@@ -363,7 +368,9 @@ class ECDCAtlasAccessor(BaseAccessor):
     #: Datasets for the current transmission season, WNF weekly.
     CURRENT_DATASET_PREFIX = "CURRENT."
     #: Bumped when the cached payload schema changes; invalidates old caches.
-    CACHE_VERSION: ClassVar[str] = "v2"
+    #: v3: the WNF season report and the dengue travel CSVs are cached as
+    #: UTF-8 text (v2 entries hold them mis-decoded as ISO-8859-1).
+    CACHE_VERSION: ClassVar[str] = "v3"
 
     def __init__(
         self,
@@ -659,7 +666,10 @@ class ECDCAtlasAccessor(BaseAccessor):
                 rows.append(
                     {
                         "measure_id": m.get("Id"),
-                        "measure": m.get("Label"),
+                        # Labels arrive with stray trailing whitespace
+                        # ('Notification rate '); duplicates that differ only
+                        # by it are told apart by ``code``.
+                        "measure": (m.get("Label") or "").strip(),
                         "code": m.get("Code"),
                         "measure_type": m.get("Type"),
                         "unit": m.get("Unit"),
@@ -746,13 +756,18 @@ class ECDCAtlasAccessor(BaseAccessor):
         topic: dict,
         ds: dict,
         measure: str | int | None,
-    ) -> tuple[dict, list[int]]:
-        """Return (representative measure row, ids to request).
+    ) -> tuple[dict, list[int], str | None, bool]:
+        """Return (representative measure row, ids to request, label
+        filter, whether the default measure was substituted).
 
         Datasets publish one measure per (label, population) pair — e.g.
         dengue has three "Reported cases" measures (All / Locally acquired
         / Travel-associated cases) — so a label match resolves to *all*
         matching ids and the populations are separated client-side.
+
+        A label that matches nothing resolves to the dataset's default
+        measure; the last element is then True, so callers can refuse a
+        substitution they did not ask for.
         """
         measures = self.list_measures(topic["disease_code"], ds["dataset_id"])
         if isinstance(measure, int) or (isinstance(measure, str) and measure.isdigit()):
@@ -762,7 +777,7 @@ class ECDCAtlasAccessor(BaseAccessor):
                 raise ValueError(
                     f"Measure id {mid} not available. Use list_measures()."
                 )
-            return hit.iloc[0].to_dict(), [mid], None
+            return hit.iloc[0].to_dict(), [mid], None, False
         matched = pd.DataFrame()
         matched_by_label = False
         if isinstance(measure, str) and measure:
@@ -788,12 +803,15 @@ class ECDCAtlasAccessor(BaseAccessor):
             if default.empty:
                 default = measures
             matched = default
-            if isinstance(measure, str) and measure:
-                logger.info(
-                    "Measure '%s' not found for this dataset; using the "
-                    "default measure instead.",
-                    measure,
-                )
+        # Only a *requested* label that matched nothing is a substitution;
+        # measure=None simply means "the default".
+        substituted = isinstance(measure, str) and bool(measure) and not matched_by_label
+        if substituted:
+            logger.warning(
+                "Measure '%s' is not published by this dataset; returning "
+                "the default measure instead (df.attrs['measure_fallback']).",
+                measure,
+            )
         chosen = matched.iloc[0].to_dict()
         ids = [int(i) for i in matched["measure_id"]]
         if matched_by_label:
@@ -802,7 +820,7 @@ class ECDCAtlasAccessor(BaseAccessor):
             # fell back to the default measure: restrict the result to
             # the chosen measure's label (defaults may span populations)
             label_filter = chosen["measure"]
-        return chosen, ids, label_filter
+        return chosen, ids, label_filter, substituted
 
     def _resolve_geo_level(
         self, measure: dict, admin_level: str, time_unit_code: str
@@ -857,6 +875,43 @@ class ECDCAtlasAccessor(BaseAccessor):
                 )
         return sorted(set(codes))
 
+    @staticmethod
+    def _keep_time_granularity(df: pd.DataFrame, temporal: str) -> pd.DataFrame:
+        """Drop rows whose ``time_code`` is not at the requested granularity."""
+        pattern = _TIME_CODE_PATTERN["weekly" if temporal == "weekly" else "annual"]
+        keep = df["time_code"].astype(str).str.fullmatch(pattern)
+        if not keep.any():
+            raise ECDCAtlasDataError(
+                f"The Atlas returned no {temporal} time codes (got e.g. "
+                f"{sorted(df['time_code'].astype(str).unique())[:5]}); its "
+                "time-code format may have changed."
+            )
+        return df[keep]
+
+    @staticmethod
+    def _keep_admin_level(
+        df: pd.DataFrame, admin_level: str, topic_code: str
+    ) -> pd.DataFrame:
+        """Keep only the rows of the requested administrative level.
+
+        Several datasets answer a country-level request with the nested
+        NUTS3/GAUL1 rows as well, so summing such a frame counts those rows
+        twice. Supra-national EU/EEA aggregate rows (no ``country_code``)
+        stay in country-level results.
+        """
+        region = df["region_code"].astype(str)
+        country = df["country_code"]
+        subnational = country.notna() & (region != country.astype(str))
+        if admin_level.lower() in {"nuts3", "subnational", "region"}:
+            if not subnational.any():
+                raise ValueError(
+                    f"No subnational (NUTS3/GAUL1) data is published for "
+                    f"'{topic_code}' at this granularity; use "
+                    "admin_level='country'."
+                )
+            return df[subnational]
+        return df[~subnational]
+
     def get_disease_data(
         self,
         disease: str,
@@ -879,27 +934,37 @@ class ECDCAtlasAccessor(BaseAccessor):
                 (``"West Nile virus"``, ``"Zika"``).
             countries: ISO 3166-1 alpha-2 codes or country names to
                 restrict the query to (None = all reporting countries).
-            admin_level: ``"country"`` or ``"nuts3"`` (subnational
-                NUTS3/GAUL1, where the dataset publishes it).
+            admin_level: ``"country"`` (country totals, plus the
+                supra-national EU/EEA aggregate rows, which have a null
+                ``country_code``) or ``"nuts3"`` (subnational NUTS3/GAUL1
+                rows only; raises ``ValueError`` when the dataset publishes
+                no subnational resolution).
             temporal: ``"annual"`` (default; ``CURRENT.GENERAL`` dataset)
                 or ``"weekly"`` (seasonal weekly dataset, when published).
-                Note: the WNF weekly dataset is currently empty upstream —
-                use :meth:`get_wnf_season_report` for weekly WNF data.
+                Weekly datasets are not refreshed every season — several
+                are historical snapshots that stop in 2023 or earlier — so
+                check the ``time_code`` range; for a current West Nile
+                season use :meth:`get_wnf_season_report`.
             measure: ``"cases"`` (reported cases), ``"notification_rate"``,
                 ``"age_standardised_rate"``, ``"population"``,
                 ``"confirmed_cumulative"``, a measure label, or a measure
                 id. All populations published for the selected measure are
                 returned (use ``population`` to keep one, or filter on the
                 ``measure_population`` column). Falls back to the dataset's
-                default measure.
+                default measure when the label matches nothing — the
+                substitution is logged as a warning and flagged in
+                ``df.attrs["measure_fallback"]`` (the requested label).
+                Labels are matched without regard to
+                whitespace; duplicates are told apart by ``measure_code``.
             population: Filter on ``MeasurePopulation`` (e.g.
                 ``"All cases"``, ``"Locally acquired cases"``,
                 ``"Travel-associated cases"``, ``"Confirmed cases"``).
                 None keeps all populations.
-            years: Time codes for annual queries (e.g. ``[2023, 2024]``).
-                None = all available years.
+            years: Years for annual queries (e.g. ``[2023, 2024]``).
+                None = every year published (annual rows only).
             weeks: ISO week codes for weekly queries
-                (e.g. ``["2025-W30"]``). None = all available weeks.
+                (e.g. ``["2025-W30"]``). None = every week published
+                (weekly rows only).
             dataset: Explicit dataset code or id override (see
                 :meth:`list_datasets`).
             use_cache: Use the on-disk response cache (24h TTL).
@@ -908,15 +973,27 @@ class ECDCAtlasAccessor(BaseAccessor):
         -------
         pd.DataFrame
             Tidy frame with columns ``health_topic_code``, ``health_topic``,
-            ``dataset_id``, ``measure_id``, ``measure``,
+            ``dataset_id``, ``measure_id``, ``measure_code``, ``measure``,
             ``measure_population``, ``measure_type``, ``unit``,
             ``region_code``, ``region_name``, ``country_code``,
-            ``time_code``, ``value``, ``n_missing``.
-            ``df.attrs["attribution"]`` carries the required ECDC credit.
+            ``time_code``, ``value``, ``n``, ``n_missing``.
+            ``value`` is the measure's value in ``unit``; ``n`` is the
+            number of records behind it (cases, or tested isolates for AMR
+            — the denominator of a percentage), identical for every measure
+            of the same cell. ``value`` is null where ECDC does not calculate
+            the measure (a percentage from very few isolates, for instance)
+            while ``n`` still carries the record count. Rows are restricted
+            to the requested time granularity and administrative level.
+            ``df.attrs["attribution"]`` carries the required ECDC credit;
+            ``df.attrs["measure_fallback"]`` is present only when the
+            requested measure label was not published and the default one
+            was returned instead.
         """
         topic = self._resolve_topic(disease)
         ds = self._resolve_dataset(topic, dataset, temporal=temporal)
-        chosen, measure_ids, label_filter = self._resolve_measure(topic, ds, measure)
+        chosen, measure_ids, label_filter, measure_fallback = self._resolve_measure(
+            topic, ds, measure
+        )
 
         resolutions = chosen.get("resolutions") or []
         time_unit_code = (
@@ -959,18 +1036,25 @@ class ECDCAtlasAccessor(BaseAccessor):
         key = "results:" + json.dumps(params, sort_keys=True)
         raw_rows = self._disk_cache(key, self._cache_ttl_days, _produce, use_cache)
 
+        measures = self.list_measures(topic["disease_code"], ds["dataset_id"])
+        codes_by_id = dict(
+            zip(measures["measure_id"], measures["code"], strict=True)
+        )
+
         rows = []
         for r in raw_rows:
-            value = r.get("N")
-            if value is None:
-                value = r.get("XValue")
+            # ``YValue`` is the measure's value. ``N`` is the number of
+            # records behind the cell (cases, or tested isolates for AMR) and
+            # is the same for every measure of that cell, so it is kept as its
+            # own column instead of being reported as the value.
             rows.append(
                 {
                     "health_topic_code": topic["disease_code"],
                     "health_topic": r.get("HealthTopicName", topic["disease"]),
                     "dataset_id": ds["dataset_id"],
                     "measure_id": r.get("MeasureId"),
-                    "measure": r.get("MeasureLabel"),
+                    "measure_code": codes_by_id.get(r.get("MeasureId")),
+                    "measure": (r.get("MeasureLabel") or "").strip(),
                     "measure_population": r.get("MeasurePopulation"),
                     "measure_type": r.get("MeasureType"),
                     "unit": r.get("MeasureUnit"),
@@ -978,13 +1062,15 @@ class ECDCAtlasAccessor(BaseAccessor):
                     "region_name": r.get("GeoLabel"),
                     "country_code": r.get("GeoCountry"),
                     "time_code": r.get("TimeCode"),
-                    "value": value,
+                    "value": r.get("YValue"),
+                    "n": r.get("N"),
                     "n_missing": r.get("NMissing"),
                 }
             )
         df = pd.DataFrame(rows)
         if not df.empty:
-            df["value"] = pd.to_numeric(df["value"], errors="coerce")
+            for col in ("value", "n"):
+                df[col] = pd.to_numeric(df[col], errors="coerce")
             if label_filter is not None:
                 exact = df["measure"] == label_filter
                 if exact.any():
@@ -993,13 +1079,25 @@ class ECDCAtlasAccessor(BaseAccessor):
                     df = df[
                         df["measure"].str.contains(label_filter, case=False, na=False)
                     ]
+            elif isinstance(measure, int) or (
+                isinstance(measure, str) and measure.isdigit()
+            ):
+                # a measure id: keep only that measure even if the API
+                # answered with every measure of the dataset
+                df = df[df["measure_id"] == int(measure)]
             if population is not None:
                 df = df[
                     df["measure_population"].str.casefold() == population.casefold()
                 ]
+            if not df.empty:
+                df = self._keep_time_granularity(df, temporal)
+            if not df.empty:
+                df = self._keep_admin_level(df, admin_level, topic["disease_code"])
             df = df.reset_index(drop=True)
         df.attrs["attribution"] = ATTRIBUTION
         df.attrs["source"] = "ECDC Surveillance Atlas (AtlasService REST)"
+        if measure_fallback:
+            df.attrs["measure_fallback"] = measure
         return df
 
     def get_summary_statistics(
@@ -1061,13 +1159,19 @@ class ECDCAtlasAccessor(BaseAccessor):
             try:
                 resp = self._session.get(url, timeout=self.timeout)
                 resp.raise_for_status()
+                # Served as text/html with no charset: ``resp.text`` would
+                # decode the UTF-8 page as ISO-8859-1 and mangle region names.
+                return resp.content.decode("utf-8")
             except requests.exceptions.RequestException as e:
                 raise ECDCAtlasDataError(
                     f"Could not download the WNF {year} season report "
                     f"({url}): {e}. Check available seasons with "
                     "list_wnf_season_reports()."
                 ) from e
-            return resp.text
+            except UnicodeDecodeError as e:
+                raise ECDCAtlasDataError(
+                    f"The WNF {year} season report ({url}) is not UTF-8: {e}"
+                ) from e
 
         html = self._disk_cache(f"wnv-report:{year}", 30.0, _produce, use_cache)
         if not isinstance(html, str) or not html:
@@ -1216,12 +1320,20 @@ class ECDCAtlasAccessor(BaseAccessor):
                 try:
                     resp = self._session.get(url, timeout=self.timeout)
                     resp.raise_for_status()
+                    # UTF-8 with a BOM, served as text/csv without a charset:
+                    # ``resp.text`` decodes it as ISO-8859-1, which turns the
+                    # BOM into ``ï»¿`` on the first column name and makes the
+                    # rename below miss it.
+                    return resp.content.decode("utf-8-sig")
                 except requests.exceptions.RequestException as e:
                     raise ECDCAtlasDataError(
                         f"Could not download {url}: {e}. ECDC may have "
                         "renamed the dataset after a reporting update."
                     ) from e
-                return resp.text
+                except UnicodeDecodeError as e:
+                    raise ECDCAtlasDataError(
+                        f"Could not decode {url} as UTF-8: {e}"
+                    ) from e
 
             text = self._disk_cache(f"dengue-travel:{fname}", 7.0, _produce, use_cache)
             from io import StringIO

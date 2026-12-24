@@ -42,3 +42,28 @@ def requires_external_api(func):
 def test_cache_dir(tmp_path_factory):
     """Provide a temporary cache directory for tests."""
     return tmp_path_factory.mktemp("cache")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def isolated_home(tmp_path_factory):
+    """Point ``~`` at a temporary directory for the whole test session.
+
+    Every accessor defaults its cache to ``~/.cache/epidatasets/<source>``.
+    With the real home in place, a test that mocks HTTP while using a default
+    accessor persists its fixture payloads there (7-day discovery TTL), and
+    the next real query on that machine reads them back as live data — a
+    mocked dengue catalogue with a single "Reported cases" measure silently
+    removed the locally-acquired / travel-associated split for a week.
+    """
+    home = tmp_path_factory.mktemp("home")
+    saved = {key: os.environ.get(key) for key in ("HOME", "USERPROFILE")}
+    os.environ["HOME"] = str(home)
+    os.environ["USERPROFILE"] = str(home)
+    try:
+        yield home
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value

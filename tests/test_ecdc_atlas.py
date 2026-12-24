@@ -6,6 +6,7 @@ API.  Live tests are gated behind ``@pytest.mark.external_api``.
 """
 
 import json
+import logging
 
 import pandas as pd
 import pytest
@@ -219,7 +220,7 @@ WNF_WEEKLY_RESULTS = {
 }
 
 
-def _dt_widget(data_columns):
+def _dt_widget(data_columns, ensure_ascii=True):
     """HTML page embedding a DataTables htmlwidget JSON blob."""
     blob = json.dumps(
         {
@@ -229,7 +230,8 @@ def _dt_widget(data_columns):
                 "extensions": ["Buttons"],
                 "data": data_columns,
             }
-        }
+        },
+        ensure_ascii=ensure_ascii,
     )
     return (
         "<html><body>"
@@ -256,6 +258,230 @@ DENGUE_TRAVEL_CSV = (
     '"Martinique, France",1058,171.02,181.08,190.20\n'
 )
 
+# --- payloads pinning ``value`` and the row selection -------------------
+# Captured from the live API (2026-12-23). In a ``MeasureResults`` row ``N``
+# is the number of records behind the cell — the same for every measure of
+# that cell — and ``YValue`` is the measure's own value.
+
+AMR_TOPICS = {
+    "HealthTopics": [{"Code": "AMR", "Id": 4, "Label": "Antimicrobial resistance"}]
+}
+MEAS_TOPICS = {"HealthTopics": [{"Code": "MEAS", "Id": 35, "Label": "Measles"}]}
+
+_AMR_POP = "Acinetobacter spp.|Aminoglycosides"
+
+AMR_MEASURES = {
+    "Measures": [
+        {
+            "Id": 1251516,
+            "Label": "Total tested isolates",
+            "Code": "ACISPP.AMINOGLYCOSIDES.COUNT",
+            "Type": "I",
+            "Unit": "N",
+            "IsDefault": False,
+            "ResolutionList": _ANNUAL_RESOLUTIONS,
+        },
+        {
+            "Id": 1251515,
+            "Label": "R - resistant isolates",
+            "Code": "ACISPP.AMINOGLYCOSIDES.R.COUNT",
+            "Type": "I",
+            "Unit": "N",
+            "IsDefault": False,
+            "ResolutionList": _ANNUAL_RESOLUTIONS,
+        },
+        {
+            "Id": 1251517,
+            "Label": "R - resistant isolates, percentage  ",
+            "Code": "ACISPP.AMINOGLYCOSIDES.R.PROPORTION",
+            "Type": "I",
+            "Unit": "%",
+            "IsDefault": True,
+            "ResolutionList": _ANNUAL_RESOLUTIONS,
+        },
+    ]
+}
+
+
+def _amr_row(country, label, measure_id, unit, n, yvalue):
+    return _result_row(
+        GeoCountry=country,
+        GeoLabel=country,
+        dGeoMnemonic=country,
+        HealthTopicName="Antimicrobial resistance",
+        MeasureId=measure_id,
+        MeasureLabel=label,
+        MeasurePopulation=_AMR_POP,
+        MeasureUnit=unit,
+        TimeCode="2023",
+        N=n,
+        YValue=yvalue,
+    )
+
+
+AMR_2023_RESULTS = {
+    "MeasureResults": [
+        # Austria: 71 tested isolates, 6 of them resistant -> 8.45 %
+        _amr_row("AT", "Total tested isolates", 1251516, "N", 71, 71.0),
+        _amr_row("AT", "R - resistant isolates", 1251515, "N", 71, 6.0),
+        _amr_row(
+            "AT", "R - resistant isolates, percentage  ", 1251517, "%", 71, 8.450704
+        ),
+        # Belgium: 149 tested isolates, 7 of them resistant -> 4.70 %
+        _amr_row("BE", "Total tested isolates", 1251516, "N", 149, 149.0),
+        _amr_row("BE", "R - resistant isolates", 1251515, "N", 149, 7.0),
+        _amr_row(
+            "BE", "R - resistant isolates, percentage  ", 1251517, "%", 149, 4.697987
+        ),
+        # Iceland: a single tested isolate — ECDC does not calculate the percentage
+        _amr_row("IS", "R - resistant isolates, percentage  ", 1251517, "%", 1, None),
+    ]
+}
+
+
+def _meas(measure_id, label, code, unit, is_default=False):
+    return {
+        "Id": measure_id,
+        "Label": label,
+        "Code": code,
+        "Type": "I",
+        "Unit": unit,
+        "IsDefault": is_default,
+        "ResolutionList": _ANNUAL_RESOLUTIONS,
+    }
+
+
+MEAS_MEASURES = {
+    "Measures": [
+        _meas(1264149, "Reported cases", "ALL.COUNT", "N", True),
+        _meas(1264150, "Notification rate ", "ALL.RATE", "N/1000000"),
+        _meas(1264146, "Notification rate", "ALL.LAST12MONTHS.RATE", "N/1000000"),
+        _meas(1264153, "Number of deaths", "ALL.FATAL.COUNT", "N"),
+        _meas(
+            1264154,
+            "Vaccination coverage first dose",
+            "ALL.VACCCOVERAGE1DOSE.PROPORTION",
+            "%",
+        ),
+    ]
+}
+
+
+def _meas_row(measure_id, label, n, yvalue, unit="N"):
+    return _result_row(
+        GeoCountry="AT",
+        GeoLabel="Austria",
+        dGeoMnemonic="AT",
+        HealthTopicName="Measles",
+        MeasureId=measure_id,
+        MeasureLabel=label,
+        MeasureUnit=unit,
+        TimeCode="2024",
+        N=n,
+        YValue=yvalue,
+    )
+
+
+MEAS_AT_2024_RESULTS = {
+    "MeasureResults": [
+        # Austria 2024: 542 reported cases, 59.18 per million, no deaths
+        _meas_row(1264149, "Reported cases", 542, 542.0),
+        _meas_row(1264150, "Notification rate ", 542, 59.178381, "N/1000000"),
+        _meas_row(1264153, "Number of deaths", 542, 0.0),
+        _meas_row(1264154, "Vaccination coverage first dose", 0, 90.0, "%"),
+    ]
+}
+
+MEAS_MIXED_GRANULARITY_RESULTS = {
+    "MeasureResults": [
+        # the annual row plus two of the monthly rows the API returns when
+        # ``timeCodes`` is empty (monthly values illustrative)
+        _meas_row(1264149, "Reported cases", 542, 542.0),
+        _result_row(
+            GeoCountry="AT",
+            GeoLabel="Austria",
+            dGeoMnemonic="AT",
+            HealthTopicName="Measles",
+            MeasureId=1264149,
+            MeasureLabel="Reported cases",
+            TimeCode="2024-01",
+            N=100,
+            YValue=100.0,
+        ),
+        _result_row(
+            GeoCountry="AT",
+            GeoLabel="Austria",
+            dGeoMnemonic="AT",
+            HealthTopicName="Measles",
+            MeasureId=1264149,
+            MeasureLabel="Reported cases",
+            TimeCode="2024-02",
+            N=442,
+            YValue=442.0,
+        ),
+    ]
+}
+
+WNF_MIXED_GRANULARITY_RESULTS = {
+    "MeasureResults": WNF_WEEKLY_RESULTS["MeasureResults"]
+    + [
+        # annual-code row inside the weekly dataset (value illustrative)
+        {
+            "GeoCountry": "IT",
+            "GeoLabel": "Italy",
+            "HealthTopicName": "West Nile virus infection",
+            "MeasureId": 454981,
+            "MeasureLabel": "Human cases current time period",
+            "MeasurePopulation": "All cases",
+            "MeasureType": "I",
+            "MeasureUnit": "N",
+            "N": 300,
+            "NMissing": 0,
+            "TimeCode": "2025",
+            "UID": 0,
+            "XLabel": None,
+            "XValue": 1.0,
+            "YLabel": None,
+            "YValue": 300.0,
+            "dGeoMnemonic": "IT",
+        }
+    ]
+}
+
+DENGUE_SPLIT_RESULTS = {
+    "MeasureResults": [
+        # France 2024: 4,877 cases = 83 locally acquired + 4,794 travel-associated
+        _result_row(),
+        _result_row(MeasurePopulation="Locally acquired cases", N=83, YValue=83.0),
+        _result_row(
+            MeasurePopulation="Travel-associated cases", N=4877, YValue=4794.0
+        ),
+        # two of the départements behind the 83 locally acquired cases
+        _result_row(
+            dGeoMnemonic="FRL03",
+            GeoLabel="Alpes-Maritimes",
+            MeasurePopulation="Locally acquired cases",
+            N=17,
+            YValue=17.0,
+        ),
+        _result_row(
+            dGeoMnemonic="FRL05",
+            GeoLabel="Var",
+            MeasurePopulation="Locally acquired cases",
+            N=41,
+            YValue=41.0,
+        ),
+        # supra-national aggregate: no GeoCountry
+        _result_row(
+            GeoCountry=None,
+            dGeoMnemonic="EUEEA30_21",
+            GeoLabel="EU/EEA (without UK)",
+            N=10178,
+            YValue=10178.0,
+        ),
+    ]
+}
+
 
 @pytest.fixture
 def atlas(tmp_path):
@@ -267,6 +493,13 @@ def mock_catalogue():
     responses.add(responses.GET, TOPICS_URL, json=TOPICS)
     responses.add(responses.GET, DATASETS_URL, json=WNF_DATASETS)
     responses.add(responses.GET, MEASURES_URL, json=WNF_ANNUAL_MEASURES)
+
+
+def mock_discovery(topics, measures, datasets=WNF_DATASETS):
+    """Register the three discovery endpoints with the given payloads."""
+    responses.add(responses.GET, TOPICS_URL, json=topics)
+    responses.add(responses.GET, DATASETS_URL, json=datasets)
+    responses.add(responses.GET, MEASURES_URL, json=measures)
 
 
 # ======================================================================
@@ -511,6 +744,241 @@ class TestGetDiseaseData:
 
 
 # ======================================================================
+# ``value`` is the measure's value (``YValue``), not the record count (``N``)
+# ======================================================================
+
+
+class TestValueIsTheMeasureValue:
+    """``N`` is the cell's record count, identical for every measure of the
+    cell; it equals ``YValue`` only for the base count measure, which is all
+    the original live smoke tests (reported cases) could see."""
+
+    @responses.activate
+    def test_amr_measures_report_their_own_value(self, atlas):
+        mock_discovery(AMR_TOPICS, AMR_MEASURES)
+        responses.add(responses.GET, RESULTS_URL, json=AMR_2023_RESULTS)
+
+        # default measure: percentage of resistant isolates
+        pct = atlas.get_disease_data("AMR", years=[2023]).set_index("country_code")
+        assert set(pct["measure"]) == {"R - resistant isolates, percentage"}
+        assert pct["value"].dropna().to_dict() == {"AT": 8.450704, "BE": 4.697987}
+        assert pct["n"].to_dict() == {"AT": 71, "BE": 149, "IS": 1}
+        # not calculated from a single isolate — the record count is still there
+        assert pd.isna(pct.loc["IS", "value"])
+
+        resistant = atlas.get_disease_data(
+            "AMR", years=[2023], measure="R - resistant isolates"
+        )
+        assert dict(
+            zip(resistant["country_code"], resistant["value"], strict=True)
+        ) == {
+            "AT": 6.0,
+            "BE": 7.0,
+        }
+
+        tested = atlas.get_disease_data(
+            "AMR", years=[2023], measure="Total tested isolates"
+        )
+        assert (tested["value"] == tested["n"]).all()
+
+    @responses.activate
+    def test_deaths_rates_and_coverage_are_not_the_case_count(self, atlas):
+        mock_discovery(MEAS_TOPICS, MEAS_MEASURES)
+        responses.add(responses.GET, RESULTS_URL, json=MEAS_AT_2024_RESULTS)
+
+        deaths = atlas.get_disease_data(
+            "Measles", years=[2024], measure="Number of deaths"
+        )
+        assert deaths["value"].tolist() == [0.0]
+        assert deaths["n"].tolist() == [542.0]
+
+        rate = atlas.get_disease_data(
+            "Measles", years=[2024], measure="notification_rate"
+        )
+        assert rate["value"].tolist() == [59.178381]
+        assert rate["n"].tolist() == [542.0]
+
+        coverage = atlas.get_disease_data(
+            "Measles", years=[2024], measure="Vaccination coverage first dose"
+        )
+        assert coverage["value"].tolist() == [90.0]
+        assert coverage["n"].tolist() == [0.0]
+
+    @responses.activate
+    def test_population_split_reports_the_split_value(self, atlas):
+        mock_catalogue()
+        responses.add(responses.GET, RESULTS_URL, json=DENGUE_SPLIT_RESULTS)
+
+        travel = atlas.get_disease_data(
+            "Dengue", years=[2024], population="Travel-associated cases"
+        )
+
+        assert travel["value"].tolist() == [4794.0]
+        assert travel["n"].tolist() == [4877.0]
+
+
+# ======================================================================
+# Row selection: ``temporal`` and ``admin_level`` are honoured row by row
+# ======================================================================
+
+
+class TestRowSelection:
+    @responses.activate
+    def test_unfiltered_years_return_only_annual_rows(self, atlas):
+        mock_catalogue()
+        responses.add(
+            responses.GET, RESULTS_URL, json=MEAS_MIXED_GRANULARITY_RESULTS
+        )
+
+        df = atlas.get_disease_data("Measles")  # years=None -> empty timeCodes
+
+        assert df["time_code"].tolist() == ["2024"]
+        assert df["value"].tolist() == [542.0]
+
+    @responses.activate
+    def test_weekly_keeps_only_weekly_codes(self, atlas):
+        responses.add(responses.GET, TOPICS_URL, json=TOPICS)
+        responses.add(responses.GET, DATASETS_URL, json=WNF_DATASETS)
+        responses.add(responses.GET, MEASURES_URL, json=WNF_WEEKLY_MEASURES)
+        responses.add(
+            responses.GET, RESULTS_URL, json=WNF_MIXED_GRANULARITY_RESULTS
+        )
+
+        df = atlas.get_disease_data("WNF", temporal="weekly")
+
+        assert list(df["time_code"]) == ["2025-W30", "2025-W31"]
+        assert df["value"].sum() == 21
+
+    @responses.activate
+    def test_unrecognised_time_codes_raise(self, atlas):
+        mock_catalogue()
+        responses.add(
+            responses.GET,
+            RESULTS_URL,
+            json={"MeasureResults": [_result_row(TimeCode="2023/2024")]},
+        )
+
+        with pytest.raises(ECDCAtlasDataError, match="no annual time codes"):
+            atlas.get_disease_data("Dengue")
+
+    @responses.activate
+    def test_country_level_drops_nested_subnational_rows(self, atlas):
+        mock_catalogue()
+        responses.add(responses.GET, RESULTS_URL, json=DENGUE_SPLIT_RESULTS)
+
+        df = atlas.get_disease_data("Dengue", years=[2024])
+
+        local = df[df["measure_population"] == "Locally acquired cases"]
+        assert local["region_code"].tolist() == ["FR"]
+        assert local["value"].tolist() == [83.0]
+        # supra-national aggregates (no country_code) are kept
+        assert df["country_code"].isna().sum() == 1
+
+    @responses.activate
+    def test_summary_does_not_double_count_subnational_rows(self, atlas):
+        mock_catalogue()
+        responses.add(responses.GET, RESULTS_URL, json=DENGUE_SPLIT_RESULTS)
+
+        summary = atlas.get_summary_statistics(
+            "Dengue", years=[2024], population="Locally acquired cases"
+        )
+
+        fr = summary.loc[summary["country_code"] == "FR", "total_cases"]
+        assert fr.tolist() == [83]
+
+    @responses.activate
+    def test_nuts3_keeps_only_subnational_rows(self, atlas):
+        mock_catalogue()
+        responses.add(responses.GET, RESULTS_URL, json=DENGUE_SPLIT_RESULTS)
+
+        df = atlas.get_disease_data("Dengue", years=[2024], admin_level="nuts3")
+
+        assert sorted(df["region_code"]) == ["FRL03", "FRL05"]
+        assert (df["country_code"] == "FR").all()
+
+    @responses.activate
+    def test_nuts3_without_subnational_data_raises(self, atlas):
+        mock_catalogue()
+        responses.add(responses.GET, RESULTS_URL, json=DENGUE_ANNUAL_RESULTS)
+
+        with pytest.raises(ValueError, match="No subnational"):
+            atlas.get_disease_data("Dengue", years=[2024], admin_level="nuts3")
+
+
+# ======================================================================
+# Measure labels: stray whitespace, duplicates told apart by ``code``
+# ======================================================================
+
+
+class TestMeasureLabelMatching:
+    @responses.activate
+    def test_labels_are_stripped_and_duplicates_differ_by_code(self, atlas):
+        mock_discovery(MEAS_TOPICS, MEAS_MEASURES)
+
+        measures = atlas.list_measures("Measles")
+
+        assert (measures["measure"] == measures["measure"].str.strip()).all()
+        rates = measures.loc[measures["measure"] == "Notification rate", "code"]
+        assert set(rates) == {"ALL.RATE", "ALL.LAST12MONTHS.RATE"}
+
+    @responses.activate
+    def test_alias_resolves_to_the_measure_that_carries_data(self, atlas):
+        mock_discovery(MEAS_TOPICS, MEAS_MEASURES)
+        responses.add(responses.GET, RESULTS_URL, json=MEAS_AT_2024_RESULTS)
+
+        df = atlas.get_disease_data(
+            "Measles", years=[2024], measure="notification_rate"
+        )
+
+        assert df["measure_code"].tolist() == ["ALL.RATE"]
+        assert df["value"].tolist() == [59.178381]
+
+
+class TestMeasureFallbackIsFlagged:
+    """A requested label that matches nothing is replaced by the default
+    measure; that substitution must be visible to the caller (``df.attrs``),
+    never only a log line — otherwise a query for deaths reads as cases."""
+
+    @responses.activate
+    def test_unknown_label_flags_the_substituted_default(self, atlas, caplog):
+        mock_discovery(MEAS_TOPICS, MEAS_MEASURES)
+        responses.add(responses.GET, RESULTS_URL, json=MEAS_AT_2024_RESULTS)
+
+        with caplog.at_level(logging.WARNING, logger="epidatasets.sources.ecdc_atlas"):
+            df = atlas.get_disease_data(
+                "Measles", years=[2024], measure="Hospital admissions"
+            )
+
+        assert df.attrs["measure_fallback"] == "Hospital admissions"
+        assert set(df["measure"]) == {"Reported cases"}
+        assert "Hospital admissions" in caplog.text
+
+    @responses.activate
+    def test_matched_label_and_implicit_default_are_not_flagged(self, atlas):
+        mock_discovery(MEAS_TOPICS, MEAS_MEASURES)
+        responses.add(responses.GET, RESULTS_URL, json=MEAS_AT_2024_RESULTS)
+        responses.add(responses.GET, RESULTS_URL, json=MEAS_AT_2024_RESULTS)
+
+        by_label = atlas.get_disease_data("Measles", years=[2024], measure="deaths")
+        by_default = atlas.get_disease_data("Measles", years=[2024], measure=None)
+
+        assert "measure_fallback" not in by_label.attrs
+        assert set(by_label["measure"]) == {"Number of deaths"}
+        assert "measure_fallback" not in by_default.attrs
+        assert set(by_default["measure"]) == {"Reported cases"}
+
+    @responses.activate
+    def test_measure_id_is_never_a_substitution(self, atlas):
+        mock_discovery(MEAS_TOPICS, MEAS_MEASURES)
+        responses.add(responses.GET, RESULTS_URL, json=MEAS_AT_2024_RESULTS)
+
+        df = atlas.get_disease_data("Measles", years=[2024], measure=1264153)
+
+        assert "measure_fallback" not in df.attrs
+        assert set(df["measure"]) == {"Number of deaths"}
+
+
+# ======================================================================
 # WNF monthly-report season tables
 # ======================================================================
 
@@ -608,6 +1076,44 @@ class TestDengueTravel:
         )
         with pytest.raises(ECDCAtlasDataError, match="Could not download"):
             atlas.get_dengue_travel_cases(period="current")
+
+
+# ======================================================================
+# Encoding of the two scraped sources (UTF-8, no charset in the header)
+# ======================================================================
+
+
+class TestSourceEncoding:
+    @responses.activate
+    def test_wnf_report_keeps_utf8_region_names(self, atlas):
+        page = _dt_widget(
+            [["EU neighbouring countries"], ["Albania"], ["Lezhë"], ["AL014"], [1]],
+            ensure_ascii=False,
+        ).encode("utf-8")
+        responses.add(
+            responses.GET,
+            f"{WNV_ARCHIVE}/wnv-2025.html",
+            body=page,
+            content_type="text/html",
+        )
+
+        df = atlas.get_wnf_season_report(2025)
+
+        assert df["region_name"].tolist() == ["Lezhë"]
+
+    @responses.activate
+    def test_bom_does_not_leak_into_the_first_column_name(self, atlas):
+        responses.add(
+            responses.GET,
+            f"{DENGUE_TRAVEL_BASE}/travel_associated_dengue_cases_2024.csv",
+            body=b"\xef\xbb\xbf" + DENGUE_TRAVEL_CSV.encode("utf-8"),
+            content_type="text/csv",
+        )
+
+        df = atlas.get_dengue_travel_cases(period="current")
+
+        assert "place_of_infection" in df.columns
+        assert df["place_of_infection"].iloc[0] == "Dominica"
 
 
 # ======================================================================
@@ -742,3 +1248,28 @@ class TestLiveAtlasAPI:
         df = self.atlas.get_dengue_travel_cases(period="current")
         assert not df.empty
         assert (df["cases"] >= 0).all()
+        assert "place_of_infection" in df.columns
+
+    def test_live_amr_percentage_is_a_percentage(self):
+        pct = self.atlas.get_disease_data(
+            "AMR", years=[2023], measure="R - resistant isolates, percentage"
+        )
+        assert not pct.empty
+        # the record count behind these cells runs into the tens of thousands
+        assert pct["value"].dropna().between(0, 100).all()
+
+    def test_live_deaths_are_fewer_than_cases(self):
+        df = self.atlas.get_disease_data(
+            "Measles", years=[2024], measure="Number of deaths"
+        )
+        assert 0 < df["value"].sum() < df["n"].sum()
+
+    def test_live_unfiltered_years_are_annual_only(self):
+        df = self.atlas.get_disease_data("WNF")
+        assert not df.empty
+        assert df["time_code"].astype(str).str.fullmatch(r"\d{4}").all()
+
+    def test_live_wnf_region_names_are_not_mojibake(self):
+        df = self.atlas.get_wnf_season_report(2025)
+        assert not df.empty
+        assert not df["region_name"].str.contains("Ã").any()
