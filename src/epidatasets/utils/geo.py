@@ -1,6 +1,14 @@
-"""Geographic utilities for country code handling."""
+"""Geographic utilities: country codes and point geometries."""
 
 from __future__ import annotations
+
+import warnings
+from typing import TYPE_CHECKING
+
+import pandas as pd
+
+if TYPE_CHECKING:
+    import geopandas as gpd
 
 ISO2_TO_ISO3: dict[str, str] = {
     "AF": "AFG", "AL": "ALB", "DZ": "DZA", "AD": "AND", "AO": "AGO",
@@ -61,3 +69,85 @@ def standardize_country_code(code: str) -> str:
     if len(code) == 2:
         return ISO2_TO_ISO3.get(code.upper(), code.upper())
     return code.upper()
+
+
+def to_geodataframe(
+    df: pd.DataFrame,
+    lat_col: str = "latitude",
+    lon_col: str = "longitude",
+    crs: str = "EPSG:4326",
+    drop_invalid: bool = True,
+) -> gpd.GeoDataFrame:
+    """Turn a table with latitude/longitude columns into a GeoDataFrame of points.
+
+    Rows whose coordinates are missing, not numeric, or out of range
+    (latitude outside -90 to 90, longitude outside -180 to 180) cannot be
+    placed on a map. By default they are dropped with a warning that says
+    how many were removed; with ``drop_invalid=False`` a ``ValueError`` is
+    raised instead. The input frame is not modified and its index is kept.
+
+    Requires the optional ``geo`` extra: ``pip install "epidatasets[geo]"``.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Table with one row per location.
+    lat_col, lon_col : str
+        Names of the latitude and longitude columns, in decimal degrees.
+        Numeric text such as ``"-22.9"`` is accepted.
+    crs : str
+        Coordinate reference system of those columns. The default,
+        ``"EPSG:4326"`` (WGS 84), is the usual one for GPS-style
+        latitude/longitude.
+    drop_invalid : bool
+        Drop rows with unusable coordinates (default) or raise.
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        The original columns plus a point ``geometry`` column.
+
+    Raises
+    ------
+    ImportError
+        If geopandas is not installed.
+    KeyError
+        If ``lat_col`` or ``lon_col`` is not a column of ``df``.
+    ValueError
+        If ``drop_invalid`` is False and any row has unusable coordinates.
+
+    Examples
+    --------
+    >>> import pandas as pd
+    >>> cases = pd.DataFrame({"city": ["Rio"], "latitude": [-22.9], "longitude": [-43.2]})
+    >>> gdf = to_geodataframe(cases)  # doctest: +SKIP
+    """
+    try:
+        import geopandas as gpd
+    except ImportError as exc:
+        raise ImportError(
+            "to_geodataframe needs geopandas. Install it with: "
+            'pip install "epidatasets[geo]"'
+        ) from exc
+
+    missing = [col for col in (lat_col, lon_col) if col not in df.columns]
+    if missing:
+        raise KeyError(f"Column(s) not found in the DataFrame: {missing}")
+
+    lat = pd.to_numeric(df[lat_col], errors="coerce")
+    lon = pd.to_numeric(df[lon_col], errors="coerce")
+    valid = lat.between(-90, 90) & lon.between(-180, 180)
+    n_invalid = int((~valid).sum())
+
+    if n_invalid:
+        message = (
+            f"{n_invalid} of {len(df)} row(s) have missing, non-numeric or "
+            f"out-of-range coordinates in '{lat_col}'/'{lon_col}'"
+        )
+        if not drop_invalid:
+            raise ValueError(message + ".")
+        warnings.warn(message + " and were dropped.", UserWarning, stacklevel=2)
+
+    kept = df.loc[valid].copy()
+    geometry = gpd.points_from_xy(lon[valid], lat[valid], crs=crs)
+    return gpd.GeoDataFrame(kept, geometry=geometry, crs=crs)
