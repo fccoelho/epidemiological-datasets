@@ -105,7 +105,8 @@ def to_geodataframe(
     Returns
     -------
     gpd.GeoDataFrame
-        The original columns plus a point ``geometry`` column.
+        The original columns plus a point ``geometry`` column. If ``df``
+        already has a ``geometry`` column, it is replaced.
 
     Raises
     ------
