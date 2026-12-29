@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 
 from epidatasets.utils.cache import CacheManager
-from epidatasets.utils.rate_limit import RateLimiter
 from epidatasets.utils.geo import standardize_country_code
-from epidatasets.utils.validation import validate_year_range
 from epidatasets.utils.io import merge_dataframes, save_to_multiple_formats
+from epidatasets.utils.rate_limit import RateLimiter
+from epidatasets.utils.validation import DataValidator, validate_year_range
 
 
 class TestCacheManager:
@@ -67,6 +67,54 @@ class TestValidation:
     def test_invalid_too_early(self):
         with pytest.raises(ValueError):
             validate_year_range(1800, 2020)
+
+    def test_data_validator_valid_frame(self):
+        data = pd.DataFrame(
+            {
+                "id": [1, 2],
+                "cases": [10, 20],
+                "date": ["2024-01-01", "2024-01-02"],
+            }
+        )
+        report = DataValidator().validate(
+            data,
+            required_columns=["id", "cases", "date"],
+            column_types={"cases": int},
+            ranges={"cases": (0, 100)},
+            unique_columns=["id"],
+            date_columns=["date"],
+        )
+        assert report.quality_score == 100.0
+        assert report.is_valid
+
+    def test_data_validator_reports_quality_issues(self):
+        data = pd.DataFrame(
+            {
+                "id": [1, 1, 2],
+                "cases": [10, -1, None],
+                "date": ["2024-01-01", "not-a-date", "2024-01-03"],
+            }
+        )
+        report = DataValidator().validate(
+            data,
+            required_columns=["id", "cases", "date"],
+            column_types={"cases": int},
+            ranges={"cases": (0, 100)},
+            unique_columns=["id"],
+            date_columns=["date"],
+        )
+        assert report.quality_score < 100
+        assert report.warnings
+        assert report.errors
+        assert report.suggested_cleaning
+        assert report.checked_rows == 3
+
+    def test_data_validator_reports_missing_columns(self):
+        report = DataValidator().validate(
+            pd.DataFrame({"value": [1]}), required_columns=["country"]
+        )
+        assert report.quality_score == 0.0
+        assert "country" in report.errors[0]
 
 
 class TestMergeDataframes:
