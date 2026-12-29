@@ -23,12 +23,11 @@ License: MIT
 
 import logging
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import ClassVar, Dict, List, Optional, Union
+from typing import ClassVar
 from urllib.parse import urljoin
 
-import numpy as np
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
@@ -51,7 +50,7 @@ _PROVINCE_ALIASES = {
 }
 
 
-def _parse_numeric(value) -> Optional[int]:
+def _parse_numeric(value) -> int | None:
     return PDFParser.parse_numeric(value)
 
 
@@ -122,7 +121,7 @@ class PakistanNIHAccessor(BaseAccessor):
         "Islamabad Capital Territory",
     ]
 
-    def __init__(self, cache_dir: Optional[Union[str, Path]] = None):
+    def __init__(self, cache_dir: str | Path | None = None):
         super().__init__()
         if cache_dir:
             self.cache_dir = Path(cache_dir)
@@ -139,7 +138,7 @@ class PakistanNIHAccessor(BaseAccessor):
             ),
         )
         self._session = self._pdf._session
-        self._bulletin_cache: Optional[pd.DataFrame] = None
+        self._bulletin_cache: pd.DataFrame | None = None
 
     def list_countries(self) -> pd.DataFrame:
         return pd.DataFrame([{"country_code": "PK", "country_name": "Pakistan"}])
@@ -217,7 +216,7 @@ class PakistanNIHAccessor(BaseAccessor):
         mask = (index["year"] >= start_year) & (index["year"] <= end_year)
         return index[mask].reset_index(drop=True)
 
-    def _find_bulletin_url(self, year: int, week: int) -> Optional[str]:
+    def _find_bulletin_url(self, year: int, week: int) -> str | None:
         index = self._scrape_bulletin_index()
         if index.empty:
             return None
@@ -244,10 +243,9 @@ class PakistanNIHAccessor(BaseAccessor):
         week: int,
         extract_text: bool = False,
         extract_tables: bool = False,
-    ) -> Dict:
+    ) -> dict:
         url = self._build_weekly_url(year, week)
         cache_filename = f"idsr_weekly_{year}_w{week:02d}.pdf"
-        cache_path = self._get_cache_path(cache_filename)
 
         result = {
             "year": year,
@@ -280,7 +278,7 @@ class PakistanNIHAccessor(BaseAccessor):
         self,
         extract_text: bool = False,
         extract_tables: bool = False,
-    ) -> Dict:
+    ) -> dict:
         index = self._scrape_bulletin_index()
         if not index.empty:
             latest = index.iloc[0]
@@ -408,7 +406,7 @@ class PakistanNIHAccessor(BaseAccessor):
 
         return pd.DataFrame(results)
 
-    def get_provincial_reports(self, province: Optional[str] = None) -> pd.DataFrame:
+    def get_provincial_reports(self, province: str | None = None) -> pd.DataFrame:
         try:
             response = self._session.get(self.PROVINCIAL_URL, timeout=30)
             response.raise_for_status()
@@ -472,9 +470,9 @@ class PakistanNIHAccessor(BaseAccessor):
         return pd.DataFrame(rows)
 
     def extract_structured_data(
-        self, pdf_path: Path, week: Optional[int] = None, year: Optional[int] = None
-    ) -> Dict[str, pd.DataFrame]:
-        result: Dict[str, pd.DataFrame] = {}
+        self, pdf_path: Path, week: int | None = None, year: int | None = None
+    ) -> dict[str, pd.DataFrame]:
+        result: dict[str, pd.DataFrame] = {}
 
         try:
             import pdfplumber
@@ -487,7 +485,7 @@ class PakistanNIHAccessor(BaseAccessor):
         )
 
         with pdfplumber.open(pdf_path) as pdf:
-            for page_num, page in enumerate(pdf.pages, 1):
+            for page in pdf.pages:
                 page_text = page.extract_text() or ""
                 cap_match = caption_pattern.search(page_text)
                 if not cap_match:
@@ -546,7 +544,7 @@ class PakistanNIHAccessor(BaseAccessor):
 
         return result
 
-    def _province_from_caption(self, caption: str) -> Optional[str]:
+    def _province_from_caption(self, caption: str) -> str | None:
         caption_lower = caption.lower()
         for name in [
             "Sindh",
@@ -587,10 +585,10 @@ class PakistanNIHAccessor(BaseAccessor):
         self,
         stripped: list,
         table_type: str,
-        province: Optional[str],
-        week: Optional[int],
-        year: Optional[int],
-    ) -> Optional[pd.DataFrame]:
+        province: str | None,
+        week: int | None,
+        year: int | None,
+    ) -> pd.DataFrame | None:
         header_rows = []
         data_start = 0
         for i, row in enumerate(stripped):
@@ -665,8 +663,8 @@ class PakistanNIHAccessor(BaseAccessor):
     def _parse_provincial_summary(
         self,
         df: pd.DataFrame,
-        week: Optional[int] = None,
-        year: Optional[int] = None,
+        week: int | None = None,
+        year: int | None = None,
     ) -> pd.DataFrame:
         disease_col = None
         for col in df.columns:
@@ -680,7 +678,7 @@ class PakistanNIHAccessor(BaseAccessor):
         for col in df.columns:
             col_str = str(col)
             for alias, full in _PROVINCE_ALIASES.items():
-                if col_str == alias or col_str == full:
+                if col_str in (alias, full):
                     province_cols[full] = col
                     break
 
@@ -715,9 +713,9 @@ class PakistanNIHAccessor(BaseAccessor):
     def _parse_district_table(
         self,
         df: pd.DataFrame,
-        province: Optional[str] = None,
-        week: Optional[int] = None,
-        year: Optional[int] = None,
+        province: str | None = None,
+        week: int | None = None,
+        year: int | None = None,
     ) -> pd.DataFrame:
         district_col = None
         for col in df.columns:
@@ -759,8 +757,8 @@ class PakistanNIHAccessor(BaseAccessor):
     def _parse_lab_confirmed(
         self,
         df: pd.DataFrame,
-        week: Optional[int] = None,
-        year: Optional[int] = None,
+        week: int | None = None,
+        year: int | None = None,
     ) -> pd.DataFrame:
         disease_col = None
         for col in df.columns:
@@ -770,7 +768,7 @@ class PakistanNIHAccessor(BaseAccessor):
         if disease_col is None and len(df.columns) > 0:
             disease_col = df.columns[0]
 
-        province_measure_cols: Dict[str, List[str]] = {}
+        province_measure_cols: dict[str, list[str]] = {}
         for col in df.columns:
             col_str = str(col)
             for alias, full in _PROVINCE_ALIASES.items():
@@ -812,8 +810,8 @@ class PakistanNIHAccessor(BaseAccessor):
     def _parse_compliance_table(
         self,
         df: pd.DataFrame,
-        week: Optional[int] = None,
-        year: Optional[int] = None,
+        week: int | None = None,
+        year: int | None = None,
     ) -> pd.DataFrame:
         district_col = None
         total_col = None
@@ -898,7 +896,7 @@ class PakistanNIHAccessor(BaseAccessor):
 
         return pd.DataFrame(records)
 
-    def get_sample_bulletin_data(self) -> Dict[str, pd.DataFrame]:
+    def get_sample_bulletin_data(self) -> dict[str, pd.DataFrame]:
         """
         Return representative sample IDSR bulletin data for demonstration.
 
@@ -1044,7 +1042,7 @@ class PakistanNIHAccessor(BaseAccessor):
         self,
         year: int,
         week: int,
-    ) -> Dict[str, pd.DataFrame]:
+    ) -> dict[str, pd.DataFrame]:
         url = self._build_weekly_url(year, week)
         cache_filename = f"idsr_weekly_{year}_w{week:02d}.pdf"
 

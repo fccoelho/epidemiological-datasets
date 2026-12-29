@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 
 class CacheManager:
@@ -27,7 +27,7 @@ class CacheManager:
         safe_key = key.replace("/", "_").replace(":", "_")
         return self.cache_dir / f"{safe_key}.json"
 
-    def get(self, key: str, max_age_hours: int = 24) -> Optional[dict[str, Any]]:
+    def get(self, key: str, max_age_hours: int = 24) -> dict[str, Any] | None:
         """Retrieve cached data if it exists and is not expired.
 
         Parameters
@@ -54,7 +54,8 @@ class CacheManager:
             return None
 
         with open(cache_path) as f:
-            return json.load(f)
+            data: dict[str, Any] = json.load(f)
+            return data
 
     def set(self, key: str, data: dict[str, Any]) -> None:
         """Store data in cache.

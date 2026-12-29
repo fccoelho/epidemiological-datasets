@@ -40,10 +40,9 @@ from __future__ import annotations
 
 import logging
 import os
-import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import ClassVar, Dict, List, Optional, Tuple, Union
+from typing import ClassVar
 
 import pandas as pd
 
@@ -71,10 +70,10 @@ except ImportError:
 class CopernicusCDSAccessor(BaseAccessor):
     """
     Accessor for Copernicus Climate Data Store (CDS).
-    
+
     Provides access to ERA5 reanalysis data and other climate datasets
     for epidemiological modeling and research.
-    
+
     Setup:
         1. Register at https://cds.climate.copernicus.eu/
         2. Install cdsapi: pip install cdsapi
@@ -82,11 +81,11 @@ class CopernicusCDSAccessor(BaseAccessor):
            url: https://cds.climate.copernicus.eu/api
            key: YOUR_API_KEY
         4. Accept the Terms of Use for each dataset you want to access
-    
+
     Example:
         >>> from epidatasets.sources.copernicus_cds import CopernicusCDSAccessor
         >>> cds = CopernicusCDSAccessor()
-        >>> 
+        >>>
         >>> # Get temperature data for Brazil
         >>> temp = cds.get_era5_data(
         ...     variable='2m_temperature',
@@ -94,7 +93,7 @@ class CopernicusCDSAccessor(BaseAccessor):
         ...     end_date='2024-01-31',
         ...     area=[5, -75, -35, -35],  # North, West, South, East
         ... )
-        >>> 
+        >>>
         >>> # Calculate weekly means for epidemiological analysis
         >>> weekly = cds.aggregate_to_weekly(temp)
     """
@@ -105,7 +104,7 @@ class CopernicusCDSAccessor(BaseAccessor):
         "for epidemiological modeling and research"
     )
     source_url: ClassVar[str] = "https://cds.climate.copernicus.eu/"
-    
+
     # Main ERA5 datasets
     DATASETS = {
         'era5-single-levels': 'reanalysis-era5-single-levels',
@@ -114,7 +113,7 @@ class CopernicusCDSAccessor(BaseAccessor):
         'era5-land-monthly-means': 'reanalysis-era5-land-monthly-means',
         'seasonal-original-single-levels': 'seasonal-original-single-levels',
     }
-    
+
     # Common variables for epidemiological modeling
     VARIABLES = {
         '2m_temperature': '2m temperature',
@@ -131,7 +130,7 @@ class CopernicusCDSAccessor(BaseAccessor):
         'soil_temperature_level_1': 'Soil temperature level 1',
         'volumetric_soil_water_layer_1': 'Volumetric soil water layer 1',
     }
-    
+
     # Predefined areas (North, West, South, East)
     AREAS = {
         'brazil': [5, -75, -35, -35],
@@ -222,21 +221,21 @@ class CopernicusCDSAccessor(BaseAccessor):
         'santo_andre': [-23.6739, -46.5369, 'SP', 3547809],
         'sao_caesano_do_sul': [-23.6233, -46.5552, 'SP', 3548807],
     }
-    
+
     def __init__(
         self,
-        cache_dir: Optional[str] = None,
+        cache_dir: str | None = None,
         cache_ttl: int = 168,  # 7 days default for climate data
         wait_completion: bool = True,
     ):
         """
         Initialize Copernicus CDS accessor.
-        
+
         Args:
             cache_dir: Directory to cache downloaded data
             cache_ttl: Cache time-to-live in hours (default: 168 = 7 days)
             wait_completion: Whether to wait for CDS request completion
-        
+
         Raises:
             ImportError: If cdsapi is not installed
             RuntimeError: If CDS credentials are not configured
@@ -246,10 +245,10 @@ class CopernicusCDSAccessor(BaseAccessor):
                 "cdsapi is required. Install with: pip install cdsapi\n"
                 "Then configure your CDS credentials in ~/.cdsapirc"
             )
-        
+
         # Check credentials
         self._check_credentials()
-        
+
         # Initialize CDS client
         try:
             self.client = cdsapi.Client(
@@ -259,7 +258,7 @@ class CopernicusCDSAccessor(BaseAccessor):
             logger.info("CDS client initialized successfully")
         except Exception as e:
             raise RuntimeError(f"Failed to initialize CDS client: {e}") from e
-        
+
         # Setup caching
         self.cache_dir = (
             Path(cache_dir)
@@ -269,15 +268,15 @@ class CopernicusCDSAccessor(BaseAccessor):
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._cache_ttl = timedelta(hours=cache_ttl)
         self._wait_completion = wait_completion
-        
+
         logger.info(f"Copernicus CDS accessor initialized (cache: {self.cache_dir})")
-    
+
     def _check_credentials(self) -> None:
         """Check and load CDS API credentials."""
         # Try environment variables first
         self.cds_url = os.getenv('CDSAPI_URL', 'https://cds.climate.copernicus.eu/api')
         self.cds_key = os.getenv('CDSAPI_KEY')
-        
+
         # If not in environment, try config file
         if not self.cds_key:
             config_paths = [
@@ -286,7 +285,7 @@ class CopernicusCDSAccessor(BaseAccessor):
                 Path.home() / ".config" / "epi_data" / "cdsapi.env",
                 Path(".cdsapirc"),
             ]
-            
+
             for config_path in config_paths:
                 if config_path.exists():
                     try:
@@ -305,7 +304,7 @@ class CopernicusCDSAccessor(BaseAccessor):
                                         self.cds_key = value.strip()
                     except Exception as e:
                         logger.warning(f"Failed to read config from {config_path}: {e}")
-        
+
         if not self.cds_key:
             raise RuntimeError(
                 "CDS API credentials not found.\n"
@@ -321,31 +320,31 @@ class CopernicusCDSAccessor(BaseAccessor):
                 "     url: https://cds.climate.copernicus.eu/api\n"
                 "     key: YOUR_API_KEY"
             )
-    
+
     def _get_cache_path(self, filename: str) -> Path:
         """Return the path to a cache file."""
         safe_filename = filename.replace('/', '_').replace('\\', '_').replace(':', '_')
         return self.cache_dir / safe_filename
-    
+
     def _is_cache_valid(self, cache_path: Path) -> bool:
         """Return True if the cache file exists and is younger than the TTL."""
         if not cache_path.exists():
             return False
         mtime = datetime.fromtimestamp(cache_path.stat().st_mtime)
         return datetime.now() - mtime < self._cache_ttl
-    
+
     def _build_request(
         self,
-        variable: Union[str, List[str]],
+        variable: str | list[str],
         start_date: str,
         end_date: str,
-        area: Optional[List[float]] = None,
+        area: list[float] | None = None,
         dataset: str = 'era5-single-levels',
         **kwargs
-    ) -> Dict:
+    ) -> dict:
         """
         Build CDS API request parameters.
-        
+
         Args:
             variable: Variable name(s) to retrieve
             start_date: Start date (YYYY-MM-DD)
@@ -353,27 +352,27 @@ class CopernicusCDSAccessor(BaseAccessor):
             area: Bounding box [North, West, South, East]
             dataset: Dataset name
             **kwargs: Additional request parameters
-        
+
         Returns:
             Request dictionary for CDS API
         """
         # Parse dates
         start = datetime.strptime(start_date, '%Y-%m-%d')
         end = datetime.strptime(end_date, '%Y-%m-%d')
-        
+
         # Build years, months, days lists
         years = list(range(start.year, end.year + 1))
         years = [str(y) for y in years]
-        
+
         months = list(range(1, 13))
         months = [f"{m:02d}" for m in months]
-        
+
         days = list(range(1, 32))
         days = [f"{d:02d}" for d in days]
-        
+
         # All hours
         times = [f"{h:02d}:00" for h in range(24)]
-        
+
         request = {
             'product_type': ['reanalysis'],
             'variable': [variable] if isinstance(variable, str) else variable,
@@ -384,29 +383,29 @@ class CopernicusCDSAccessor(BaseAccessor):
             'data_format': 'netcdf',
             'download_format': 'unarchived',
         }
-        
+
         # Add area if specified
         if area:
             request['area'] = area
-        
+
         # Add any additional parameters
         request.update(kwargs)
-        
+
         return request
-    
+
     def get_era5_data(
         self,
-        variable: Union[str, List[str]],
+        variable: str | list[str],
         start_date: str,
         end_date: str,
-        area: Optional[Union[str, List[float]]] = None,
+        area: str | list[float] | None = None,
         dataset: str = 'era5-single-levels',
         use_cache: bool = True,
         **kwargs
-    ) -> Union[xr.Dataset, str]:
+    ) -> xr.Dataset | str:
         """
         Retrieve ERA5 reanalysis data from CDS.
-        
+
         Args:
             variable: Variable name(s) to retrieve
             start_date: Start date (YYYY-MM-DD)
@@ -415,10 +414,10 @@ class CopernicusCDSAccessor(BaseAccessor):
             dataset: Dataset name ('era5-single-levels', 'era5-land', etc.)
             use_cache: Whether to use cached data
             **kwargs: Additional request parameters
-        
+
         Returns:
             xarray Dataset with the retrieved data, or path to file if xarray not available
-        
+
         Example:
             >>> cds = CopernicusCDSAccessor()
             >>> # Get temperature for Brazil
@@ -434,7 +433,7 @@ class CopernicusCDSAccessor(BaseAccessor):
             if area not in self.AREAS:
                 raise ValueError(f"Area '{area}' not recognized. Choose from: {list(self.AREAS.keys())}")
             area = self.AREAS[area]
-        
+
         # Build request
         request = self._build_request(
             variable=variable,
@@ -444,13 +443,13 @@ class CopernicusCDSAccessor(BaseAccessor):
             dataset=dataset,
             **kwargs
         )
-        
+
         # Generate cache filename
         var_str = variable.replace(' ', '_') if isinstance(variable, str) else '_'.join(variable)
         area_str = '_'.join([str(a) for a in area]) if area else 'global'
         cache_name = f"{dataset}_{var_str}_{start_date}_{end_date}_{area_str}.nc"
         cache_path = self._get_cache_path(cache_name)
-        
+
         # Check cache
         if use_cache and self._is_cache_valid(cache_path):
             logger.info(f"Loading from cache: {cache_path.name}")
@@ -458,14 +457,14 @@ class CopernicusCDSAccessor(BaseAccessor):
                 return xr.open_dataset(cache_path)
             else:
                 return str(cache_path)
-        
+
         # Download from CDS
         dataset_id = self.DATASETS.get(dataset, dataset)
         logger.info(f"Requesting data from CDS: {dataset_id}")
         logger.info(f"Variable: {variable}")
         logger.info(f"Period: {start_date} to {end_date}")
         logger.info(f"Area: {area if area else 'global'}")
-        
+
         try:
             self.client.retrieve(
                 dataset_id,
@@ -473,32 +472,32 @@ class CopernicusCDSAccessor(BaseAccessor):
                 str(cache_path)
             )
             logger.info(f"Data downloaded to: {cache_path}")
-            
+
             if HAS_XARRAY:
                 return xr.open_dataset(cache_path)
             else:
                 return str(cache_path)
-                
+
         except Exception as e:
             logger.error(f"Failed to retrieve data from CDS: {e}")
             raise RuntimeError(f"CDS data retrieval failed: {e}") from e
-    
+
     def get_temperature(
         self,
         start_date: str,
         end_date: str,
-        area: Optional[Union[str, List[float]]] = None,
+        area: str | list[float] | None = None,
         use_cache: bool = True,
-    ) -> Union[xr.Dataset, str]:
+    ) -> xr.Dataset | str:
         """
         Convenience method to get 2m temperature data.
-        
+
         Args:
             start_date: Start date (YYYY-MM-DD)
             end_date: End date (YYYY-MM-DD)
             area: Bounding box or predefined area name
             use_cache: Whether to use cached data
-        
+
         Returns:
             xarray Dataset with temperature data
         """
@@ -509,23 +508,23 @@ class CopernicusCDSAccessor(BaseAccessor):
             area=area,
             use_cache=use_cache,
         )
-    
+
     def get_precipitation(
         self,
         start_date: str,
         end_date: str,
-        area: Optional[Union[str, List[float]]] = None,
+        area: str | list[float] | None = None,
         use_cache: bool = True,
-    ) -> Union[xr.Dataset, str]:
+    ) -> xr.Dataset | str:
         """
         Convenience method to get total precipitation data.
-        
+
         Args:
             start_date: Start date (YYYY-MM-DD)
             end_date: End date (YYYY-MM-DD)
             area: Bounding box or predefined area name
             use_cache: Whether to use cached data
-        
+
         Returns:
             xarray Dataset with precipitation data
         """
@@ -536,23 +535,23 @@ class CopernicusCDSAccessor(BaseAccessor):
             area=area,
             use_cache=use_cache,
         )
-    
+
     def get_humidity(
         self,
         start_date: str,
         end_date: str,
-        area: Optional[Union[str, List[float]]] = None,
+        area: str | list[float] | None = None,
         use_cache: bool = True,
-    ) -> Union[xr.Dataset, str]:
+    ) -> xr.Dataset | str:
         """
         Convenience method to get relative humidity data.
-        
+
         Args:
             start_date: Start date (YYYY-MM-DD)
             end_date: End date (YYYY-MM-DD)
             area: Bounding box or predefined area name
             use_cache: Whether to use cached data
-        
+
         Returns:
             xarray Dataset with humidity data
         """
@@ -563,7 +562,7 @@ class CopernicusCDSAccessor(BaseAccessor):
             area=area,
             use_cache=use_cache,
         )
-    
+
     def aggregate_to_daily(
         self,
         ds: xr.Dataset,
@@ -571,17 +570,17 @@ class CopernicusCDSAccessor(BaseAccessor):
     ) -> xr.Dataset:
         """
         Aggregate hourly ERA5 data to daily values.
-        
+
         Args:
             ds: xarray Dataset with hourly data
             method: Aggregation method ('mean', 'sum', 'min', 'max')
-        
+
         Returns:
             xarray Dataset with daily aggregated data
         """
         if not HAS_XARRAY:
             raise ImportError("xarray is required for data aggregation")
-        
+
         # Group by day and aggregate
         if method == 'mean':
             return ds.resample(time='1D').mean()
@@ -593,7 +592,7 @@ class CopernicusCDSAccessor(BaseAccessor):
             return ds.resample(time='1D').max()
         else:
             raise ValueError(f"Method '{method}' not supported. Use: mean, sum, min, max")
-    
+
     def aggregate_to_weekly(
         self,
         ds: xr.Dataset,
@@ -601,17 +600,17 @@ class CopernicusCDSAccessor(BaseAccessor):
     ) -> xr.Dataset:
         """
         Aggregate data to weekly values.
-        
+
         Args:
             ds: xarray Dataset
             method: Aggregation method ('mean', 'sum', 'min', 'max')
-        
+
         Returns:
             xarray Dataset with weekly aggregated data
         """
         if not HAS_XARRAY:
             raise ImportError("xarray is required for data aggregation")
-        
+
         if method == 'mean':
             return ds.resample(time='1W').mean()
         elif method == 'sum':
@@ -622,30 +621,30 @@ class CopernicusCDSAccessor(BaseAccessor):
             return ds.resample(time='1W').max()
         else:
             raise ValueError(f"Method '{method}' not supported")
-    
+
     def to_dataframe(
         self,
         ds: xr.Dataset,
-        lat: Optional[float] = None,
-        lon: Optional[float] = None,
+        lat: float | None = None,
+        lon: float | None = None,
     ) -> pd.DataFrame:
         """
         Convert xarray Dataset to pandas DataFrame.
-        
+
         If lat/lon are provided, extracts data for the nearest point.
         Otherwise, returns flattened data for all points.
-        
+
         Args:
             ds: xarray Dataset
             lat: Latitude for point extraction (optional)
             lon: Longitude for point extraction (optional)
-        
+
         Returns:
             pandas DataFrame
         """
         if not HAS_XARRAY:
             raise ImportError("xarray is required")
-        
+
         if lat is not None and lon is not None:
             # Extract data for nearest point
             ds_point = ds.sel(latitude=lat, longitude=lon, method='nearest')
@@ -653,40 +652,40 @@ class CopernicusCDSAccessor(BaseAccessor):
         else:
             # Return all data as flattened dataframe
             return ds.to_dataframe().reset_index()
-    
+
     def list_variables(self) -> pd.DataFrame:
         """
         List available variables for epidemiological modeling.
-        
+
         Returns:
             DataFrame with variable codes and descriptions
         """
         return pd.DataFrame([
             {'code': k, 'name': v} for k, v in self.VARIABLES.items()
         ])
-    
+
     def list_datasets(self) -> pd.DataFrame:
         """
         List available datasets.
-        
+
         Returns:
             DataFrame with dataset codes and IDs
         """
         return pd.DataFrame([
             {'code': k, 'dataset_id': v} for k, v in self.DATASETS.items()
         ])
-    
+
     def list_areas(self) -> pd.DataFrame:
         """
         List predefined areas.
-        
+
         Returns:
             DataFrame with area names and bounding boxes
         """
         return pd.DataFrame([
             {'name': k, 'bounds': v} for k, v in self.AREAS.items()
         ])
-    
+
     def clear_cache(self):
         """Clear all cached data."""
         import shutil
@@ -701,7 +700,7 @@ class CopernicusCDSAccessor(BaseAccessor):
         self,
         city: str,
         buffer_km: float = 50.0,
-    ) -> List[float]:
+    ) -> list[float]:
         """
         Calculate a bounding box around a city.
 
@@ -764,7 +763,7 @@ class CopernicusCDSAccessor(BaseAccessor):
 
     def list_cities(
         self,
-        state: Optional[str] = None,
+        state: str | None = None,
     ) -> pd.DataFrame:
         """
         List available Brazilian cities with coordinates.
@@ -806,14 +805,14 @@ class CopernicusCDSAccessor(BaseAccessor):
     def get_city_data(
         self,
         city: str,
-        variable: Union[str, List[str]],
+        variable: str | list[str],
         start_date: str,
         end_date: str,
         buffer_km: float = 50.0,
         dataset: str = 'era5-single-levels',
         use_cache: bool = True,
         **kwargs
-    ) -> Union[xr.Dataset, str]:
+    ) -> xr.Dataset | str:
         """
         Get climate data for a specific city/municipality.
 
@@ -874,7 +873,7 @@ class CopernicusCDSAccessor(BaseAccessor):
         end_date: str,
         buffer_km: float = 50.0,
         use_cache: bool = True,
-    ) -> Union[xr.Dataset, str]:
+    ) -> xr.Dataset | str:
         """
         Convenience method to get temperature data for a city.
 
@@ -907,7 +906,7 @@ class CopernicusCDSAccessor(BaseAccessor):
         end_date: str,
         buffer_km: float = 50.0,
         use_cache: bool = True,
-    ) -> Union[xr.Dataset, str]:
+    ) -> xr.Dataset | str:
         """
         Convenience method to get precipitation data for a city.
 
@@ -1023,19 +1022,19 @@ def get_climate_data(
     variable: str,
     start_date: str,
     end_date: str,
-    area: Optional[Union[str, List[float]]] = None,
-    cache_dir: Optional[str] = None,
-) -> Union[xr.Dataset, str]:
+    area: str | list[float] | None = None,
+    cache_dir: str | None = None,
+) -> xr.Dataset | str:
     """
     Convenience function to get climate data.
-    
+
     Args:
         variable: Variable name (e.g., '2m_temperature')
         start_date: Start date (YYYY-MM-DD)
         end_date: End date (YYYY-MM-DD)
         area: Bounding box or predefined area name
         cache_dir: Cache directory path
-    
+
     Returns:
         xarray Dataset with climate data
     """

@@ -13,6 +13,7 @@ License: MIT
 from __future__ import annotations
 
 import csv
+import io
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -105,14 +106,18 @@ def normalize_text(text: str) -> str:
 
 
 def _gazetteer_rows() -> list[dict]:
-    rows = []
+    rows: list[dict] = []
     for fname in (
         "gazetteer_countries.csv",
         "gazetteer_usstates.csv",
         "gazetteer_cities.csv",
     ):
         resource = resources.files("epidatasets.newsfeeds").joinpath(fname)
-        with resource.open(newline="", encoding="utf-8") as fh:
+        # TextIOWrapper(newline="") matches csv-recommended io.open behavior;
+        # typeshed's Traversable.open does not expose the newline argument.
+        with io.TextIOWrapper(
+            resource.open("rb"), encoding="utf-8", newline=""
+        ) as fh:
             rows.extend(csv.DictReader(fh))
     return rows
 

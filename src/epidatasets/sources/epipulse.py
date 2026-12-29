@@ -352,8 +352,8 @@ class EpiPulseAccessor(BaseAccessor):
             end_year = _year(end_date)
             if start_year and end_year:
                 year_list = list(range(start_year, end_year + 1))
-            elif start_year or end_year:
-                year_list = [start_year or end_year]
+            elif start_year is not None or end_year is not None:
+                year_list = [start_year if start_year is not None else end_year]
         countries = [country] if country else None
         if region:
             logger.info(

@@ -21,7 +21,7 @@ import logging
 import time
 from datetime import datetime
 from io import StringIO
-from typing import ClassVar, List, Optional
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -164,7 +164,7 @@ class PAHOAccessor(BaseAccessor):
         "INFLUENZA": "Influenza",
     }
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
         Initialize PAHO accessor.
 
@@ -237,7 +237,7 @@ class PAHOAccessor(BaseAccessor):
             columns=["disease_code", "disease_name"],
         )
 
-    def get_countries_by_subregion(self, subregion: str) -> List[str]:
+    def get_countries_by_subregion(self, subregion: str) -> list[str]:
         """
         Get list of country codes for a subregion.
 
@@ -250,7 +250,7 @@ class PAHOAccessor(BaseAccessor):
         """
         return self.SUBREGIONS.get(subregion, [])
 
-    def _fetch_csv_data(self, url: str, retries: int = 3) -> Optional[pd.DataFrame]:
+    def _fetch_csv_data(self, url: str, retries: int = 3) -> pd.DataFrame | None:
         """
         Fetch CSV data from URL with retry logic.
 
@@ -285,10 +285,10 @@ class PAHOAccessor(BaseAccessor):
 
     def get_immunization_coverage(
         self,
-        vaccines: List[str],
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        subregion: Optional[str] = None,
+        vaccines: list[str],
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        subregion: str | None = None,
     ) -> pd.DataFrame:
         """
         Get immunization coverage data for specified vaccines.
@@ -395,8 +395,8 @@ class PAHOAccessor(BaseAccessor):
         return result
 
     def _fetch_who_immunization_data(
-        self, country: str, vaccine: str, years: Optional[List[int]] = None
-    ) -> Optional[pd.DataFrame]:
+        self, country: str, vaccine: str, years: list[int] | None = None
+    ) -> pd.DataFrame | None:
         """
         Fetch immunization data from WHO API.
 
@@ -449,9 +449,9 @@ class PAHOAccessor(BaseAccessor):
 
     def get_malaria_incidence(
         self,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        subregion: Optional[str] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        subregion: str | None = None,
     ) -> pd.DataFrame:
         """
         Get malaria incidence data for PAHO countries.
@@ -508,8 +508,8 @@ class PAHOAccessor(BaseAccessor):
         return result
 
     def _fetch_who_malaria_data(
-        self, country: str, years: Optional[List[int]] = None
-    ) -> Optional[pd.DataFrame]:
+        self, country: str, years: list[int] | None = None
+    ) -> pd.DataFrame | None:
         """Fetch malaria data from WHO GHO API."""
         try:
             # WHO GHO API for malaria
@@ -550,9 +550,9 @@ class PAHOAccessor(BaseAccessor):
 
     def get_dengue_data(
         self,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        subregion: Optional[str] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        subregion: str | None = None,
     ) -> pd.DataFrame:
         """
         Get dengue surveillance data for PAHO countries.
@@ -603,9 +603,9 @@ class PAHOAccessor(BaseAccessor):
     def get_health_indicators(
         self,
         indicator: str,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        subregion: Optional[str] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        subregion: str | None = None,
     ) -> pd.DataFrame:
         """
         Get specific health indicators for PAHO countries.
@@ -654,8 +654,8 @@ class PAHOAccessor(BaseAccessor):
         return result
 
     def _fetch_who_indicator(
-        self, indicator: str, country: str, years: Optional[List[int]] = None
-    ) -> Optional[pd.DataFrame]:
+        self, indicator: str, country: str, years: list[int] | None = None
+    ) -> pd.DataFrame | None:
         """Fetch indicator data from WHO GHO API."""
         try:
             url = f"https://ghoapi.azureedge.net/api/{indicator}"
@@ -694,7 +694,7 @@ class PAHOAccessor(BaseAccessor):
             return None
 
     def compare_countries(
-        self, indicator: str, countries: List[str], years: List[int]
+        self, indicator: str, countries: list[str], years: list[int]
     ) -> pd.DataFrame:
         """
         Compare a health indicator across multiple countries.

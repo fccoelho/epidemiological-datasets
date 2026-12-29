@@ -26,9 +26,8 @@ License: MIT
 import io
 import logging
 import re
-from datetime import datetime, timedelta
 from pathlib import Path
-from typing import ClassVar, Dict, List, Optional, Tuple, Union
+from typing import ClassVar
 from urllib.parse import urljoin
 
 import pandas as pd
@@ -134,7 +133,7 @@ class OmanMOHAccessor(BaseAccessor):
         "Injuries",
     ]
 
-    def __init__(self, cache_dir: Optional[Union[str, Path]] = None):
+    def __init__(self, cache_dir: str | Path | None = None):
         super().__init__()
         if cache_dir:
             self.cache_dir = Path(cache_dir)
@@ -170,7 +169,7 @@ class OmanMOHAccessor(BaseAccessor):
     def _extract_pdf_text(self, pdf_path: Path) -> str:
         return self._pdf.extract_text(pdf_path)
 
-    def _extract_pdf_tables(self, pdf_path: Path) -> List[pd.DataFrame]:
+    def _extract_pdf_tables(self, pdf_path: Path) -> list[pd.DataFrame]:
         extracted = self._pdf.extract_tables(pdf_path)
         if extracted:
             return [t.data for t in extracted]
@@ -179,7 +178,7 @@ class OmanMOHAccessor(BaseAccessor):
         if not text:
             return []
 
-        tables: List[pd.DataFrame] = []
+        tables: list[pd.DataFrame] = []
         lines = text.splitlines()
         table_lines = []
         for line in lines:
@@ -253,7 +252,7 @@ class OmanMOHAccessor(BaseAccessor):
         year: int,
         extract_text: bool = False,
         extract_tables: bool = False,
-    ) -> Dict:
+    ) -> dict:
         cache_filename = f"oman_annual_report_{year}.pdf"
         cache_path = self._get_cache_path(cache_filename)
 
@@ -318,7 +317,7 @@ class OmanMOHAccessor(BaseAccessor):
             results.append(report)
         return pd.DataFrame(results)
 
-    def extract_morbidity_mortality(self, pdf_path: Union[str, Path]) -> pd.DataFrame:
+    def extract_morbidity_mortality(self, pdf_path: str | Path) -> pd.DataFrame:
         """
         Extract morbidity and mortality data from a report PDF.
 
@@ -354,7 +353,7 @@ class OmanMOHAccessor(BaseAccessor):
 
         return pd.DataFrame(rows)
 
-    def extract_health_indicators(self, pdf_path: Union[str, Path]) -> pd.DataFrame:
+    def extract_health_indicators(self, pdf_path: str | Path) -> pd.DataFrame:
         """
         Extract health status indicators from a report PDF.
 
@@ -404,7 +403,7 @@ class OmanMOHAccessor(BaseAccessor):
 
         return pd.DataFrame(indicators)
 
-    def extract_health_utilization(self, pdf_path: Union[str, Path]) -> pd.DataFrame:
+    def extract_health_utilization(self, pdf_path: str | Path) -> pd.DataFrame:
         """
         Extract health service utilization data from a report PDF.
 
@@ -449,7 +448,7 @@ class OmanMOHAccessor(BaseAccessor):
 
         return pd.DataFrame(rows)
 
-    def get_governorate_data(self, pdf_path: Union[str, Path]) -> pd.DataFrame:
+    def get_governorate_data(self, pdf_path: str | Path) -> pd.DataFrame:
         """
         Extract governorate-level data from a report PDF.
 
@@ -503,11 +502,11 @@ class OmanMOHAccessor(BaseAccessor):
 
     def plot_governorates(
         self,
-        data: Optional[pd.DataFrame] = None,
-        column: Optional[str] = None,
+        data: pd.DataFrame | None = None,
+        column: str | None = None,
         title: str = "Oman Governorates",
         cmap: str = "YlOrRd",
-        figsize: Tuple[int, int] = (10, 7),
+        figsize: tuple[int, int] = (10, 7),
         legend: bool = True,
     ):
         """
@@ -532,11 +531,11 @@ class OmanMOHAccessor(BaseAccessor):
 
         try:
             import geopandas as gpd
-        except ImportError:
+        except ImportError as exc:
             raise ImportError(
                 "geopandas is required for map plotting. "
                 "Install with: pip install epidatasets[geo]"
-            )
+            ) from exc
 
         cache_path = self._get_cache_path("gadm41_OMN_1.json")
         if cache_path.exists():
@@ -558,11 +557,11 @@ class OmanMOHAccessor(BaseAccessor):
             merged = gdf
 
         fig, ax = plt.subplots(1, 1, figsize=figsize)
-        plot_kwargs: Dict = dict(
-            edgecolor="0.4",
-            linewidth=0.8,
-            ax=ax,
-        )
+        plot_kwargs: dict = {
+            "edgecolor": "0.4",
+            "linewidth": 0.8,
+            "ax": ax,
+        }
         if data is not None and column is not None and column in merged.columns:
             plot_kwargs["column"] = column
             plot_kwargs["cmap"] = cmap
@@ -591,7 +590,7 @@ class OmanMOHAccessor(BaseAccessor):
         fig.tight_layout()
         return fig
 
-    def _probe_report_url(self, year: int) -> Optional[str]:
+    def _probe_report_url(self, year: int) -> str | None:
         """
         Probe multiple candidate URLs for a given year's report.
 
@@ -617,7 +616,7 @@ class OmanMOHAccessor(BaseAccessor):
                 continue
         return None
 
-    def get_sample_health_data(self) -> Dict[str, pd.DataFrame]:
+    def get_sample_health_data(self) -> dict[str, pd.DataFrame]:
         """
         Return representative sample health data for Oman.
 

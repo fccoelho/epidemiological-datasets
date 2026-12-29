@@ -202,7 +202,7 @@ class TestPDFParserInit:
         assert parser.cache_dir.exists()
 
     def test_custom_cache_dir(self, tmp_path):
-        parser = PDFParser(cache_dir=tmp_path / "pdf_cache")
+        PDFParser(cache_dir=tmp_path / "pdf_cache")
         assert (tmp_path / "pdf_cache").exists()
 
     def test_session_headers(self):

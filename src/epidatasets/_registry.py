@@ -7,7 +7,6 @@ and instantiate them at runtime.
 
 from __future__ import annotations
 
-import importlib
 import logging
 from importlib.metadata import entry_points
 from typing import Any
@@ -28,10 +27,7 @@ def _load_entry_points() -> dict[str, type[BaseAccessor]]:
         return _cache
 
     eps = entry_points()
-    if hasattr(eps, "select"):
-        group = eps.select(group=_EP_GROUP)
-    else:
-        group = eps.get(_EP_GROUP, [])
+    group = eps.select(group=_EP_GROUP)
 
     result: dict[str, type[BaseAccessor]] = {}
     for ep in group:

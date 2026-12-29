@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+from typing import Any
 
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -199,7 +200,7 @@ def _load_world_geojson(cache_dir: str | None = None) -> dict | None:
             timeout=60,
         )
         resp.raise_for_status()
-        data = resp.json()
+        data: dict[Any, Any] = resp.json()
         cache.set(key, data)
         return data
     except Exception as exc:

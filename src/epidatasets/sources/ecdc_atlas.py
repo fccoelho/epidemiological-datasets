@@ -53,9 +53,10 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
-from typing import Callable, ClassVar
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -444,7 +445,7 @@ class ECDCAtlasAccessor(BaseAccessor):
         use_cache: bool = True,
     ) -> object:
         """Load JSON from a disk cache or produce, store and return it."""
-        safe = hashlib.sha1(f"{self.CACHE_VERSION}:{key}".encode("utf-8")).hexdigest()[
+        safe = hashlib.sha1(f"{self.CACHE_VERSION}:{key}".encode()).hexdigest()[
             :24
         ]
         path = self.cache_dir / f"{safe}.json"
@@ -521,7 +522,7 @@ class ECDCAtlasAccessor(BaseAccessor):
         except ECDCAtlasDataError as e:
             logger.warning("Using static health-topic catalogue: %s", e)
             rows = self._fallback_topics()
-        missing = {c for c in categories} - {r["disease_code"] for r in rows}
+        missing = set(categories) - {r["disease_code"] for r in rows}
         if missing:
             # merge any topics missing from the live listing (e.g. retired)
             for code in sorted(missing):
@@ -814,7 +815,7 @@ class ECDCAtlasAccessor(BaseAccessor):
             )
         chosen = matched.iloc[0].to_dict()
         ids = [int(i) for i in matched["measure_id"]]
-        if matched_by_label:
+        if matched_by_label:  # noqa: SIM108 -- comment below explains the else branch
             label_filter = label
         else:
             # fell back to the default measure: restrict the result to

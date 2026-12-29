@@ -28,7 +28,7 @@ License: MIT
 
 import logging
 from datetime import datetime
-from typing import ClassVar, List, Optional, Tuple
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -146,7 +146,7 @@ class RKIGermanyAccessor(BaseAccessor):
         "A00-A04", "A05-A14", "A15-A34", "A35-A59", "A60-A79", "A80+", "unknown"
     ]
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
         Initialize RKI accessor.
 
@@ -201,9 +201,9 @@ class RKIGermanyAccessor(BaseAccessor):
 
     def get_covid_cases(
         self,
-        states: Optional[List[str]] = None,
-        age_groups: Optional[List[str]] = None,
-        date_range: Optional[Tuple[str, str]] = None,
+        states: list[str] | None = None,
+        age_groups: list[str] | None = None,
+        date_range: tuple[str, str] | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 case data from RKI.
@@ -281,8 +281,8 @@ class RKIGermanyAccessor(BaseAccessor):
 
     def get_covid_hospitalizations(
         self,
-        states: Optional[List[str]] = None,
-        date_range: Optional[Tuple[str, str]] = None,
+        states: list[str] | None = None,
+        date_range: tuple[str, str] | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 hospitalization data from RKI.
@@ -329,7 +329,7 @@ class RKIGermanyAccessor(BaseAccessor):
 
     def get_covid_nowcast(
         self,
-        date_range: Optional[Tuple[str, str]] = None,
+        date_range: tuple[str, str] | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 nowcasting estimates (7-day incidence R).
@@ -368,7 +368,7 @@ class RKIGermanyAccessor(BaseAccessor):
 
     def get_covid_vaccinations(
         self,
-        states: Optional[List[str]] = None,
+        states: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 vaccination data from RKI.
@@ -404,8 +404,8 @@ class RKIGermanyAccessor(BaseAccessor):
 
     def get_influenza_data(
         self,
-        seasons: Optional[List[str]] = None,
-        states: Optional[List[str]] = None,
+        seasons: list[str] | None = None,
+        states: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get influenza surveillance data from RKI weekly reports.
@@ -453,8 +453,8 @@ class RKIGermanyAccessor(BaseAccessor):
     def get_notifiable_disease(
         self,
         disease: str,
-        years: Optional[List[int]] = None,
-        states: Optional[List[str]] = None,
+        years: list[int] | None = None,
+        states: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get data for a specific notifiable disease.
@@ -511,8 +511,8 @@ class RKIGermanyAccessor(BaseAccessor):
 
     def get_vaccination_coverage(
         self,
-        vaccines: List[str],
-        birth_cohorts: Optional[List[int]] = None,
+        vaccines: list[str],
+        birth_cohorts: list[int] | None = None,
     ) -> pd.DataFrame:
         """
         Get vaccination coverage data for Germany.
@@ -552,7 +552,7 @@ class RKIGermanyAccessor(BaseAccessor):
 
     def get_amr_surveillance(
         self,
-        years: Optional[List[int]] = None,
+        years: list[int] | None = None,
     ) -> pd.DataFrame:
         """
         Get antimicrobial resistance (AMR) surveillance data.

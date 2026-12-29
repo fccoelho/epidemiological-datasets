@@ -43,6 +43,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import requests
@@ -377,7 +378,7 @@ class PDFParser:
             return PDFMetadata(source_url=source_url)
 
         reader = PdfReader(str(pdf_path))
-        meta = reader.metadata or {}
+        meta: Any = reader.metadata or {}
 
         return PDFMetadata(
             title=meta.get("/Title"),
