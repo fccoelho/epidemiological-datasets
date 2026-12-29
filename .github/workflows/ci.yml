@@ -34,8 +34,11 @@ jobs:
 
       - name: Install dependencies
         # Pinned so new linter releases cannot break CI spontaneously;
-        # bump deliberately in lockstep with local dev.
+        # bump deliberately in lockstep with local dev. The package is
+        # installed (not just the linters) so mypy checks against the
+        # real library stubs, matching the local dev environment.
         run: |
+          uv pip install --system -e ".[dev]"
           uv pip install --system "ruff==0.15.16" "mypy==2.1.0"
 
       - name: Run Ruff

@@ -207,7 +207,8 @@ class NewsAggregator:
     def _fetch_raw(self, url: str) -> bytes:
         resp = self._session.get(url, timeout=20)
         resp.raise_for_status()
-        return resp.content
+        content: bytes = resp.content
+        return content
 
     def _fetch_payload(self, source: FeedSource) -> tuple[dict | None, bool]:
         """Return the parsed payload dict (cached) and cache-hit flag."""
