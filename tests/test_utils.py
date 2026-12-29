@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 
 from epidatasets.utils.cache import CacheManager
-from epidatasets.utils.rate_limit import RateLimiter
-from epidatasets.utils.geo import standardize_country_code
-from epidatasets.utils.validation import validate_year_range
+from epidatasets.utils.geo import standardize_country_code, to_geodataframe
 from epidatasets.utils.io import merge_dataframes, save_to_multiple_formats
+from epidatasets.utils.rate_limit import RateLimiter
+from epidatasets.utils.validation import validate_year_range
 
 
 class TestCacheManager:
@@ -53,6 +53,91 @@ class TestGeoUtils:
     def test_already_iso3(self):
         assert standardize_country_code("GBR") == "GBR"
         assert standardize_country_code("DEU") == "DEU"
+
+
+class TestToGeoDataFrame:
+    """to_geodataframe: points from lat/lon columns, bad rows reported."""
+
+    @pytest.fixture
+    def cases(self):
+        return pd.DataFrame(
+            {
+                "city": ["Rio de Janeiro", "Manaus", "Unknown", "Typo", "Text"],
+                "latitude": [-22.9068, -3.119, None, 95.0, "-15.79"],
+                "longitude": [-43.1729, -60.0217, -47.9, -47.9, "-47.88"],
+                "cases": [120, 45, 3, 7, 10],
+            },
+            index=[10, 11, 12, 13, 14],
+        )
+
+    def test_points_land_where_expected(self, cases):
+        pytest.importorskip("geopandas")
+        with pytest.warns(UserWarning, match="2 of 5 row"):
+            gdf = to_geodataframe(cases)
+        assert list(gdf["city"]) == ["Rio de Janeiro", "Manaus", "Text"]
+        rio = gdf.geometry.loc[10]
+        # x is longitude and y is latitude, not the other way round.
+        assert (rio.x, rio.y) == (-43.1729, -22.9068)
+        assert gdf.geometry.loc[14].y == pytest.approx(-15.79)
+
+    def test_crs_index_and_columns_kept(self, cases):
+        pytest.importorskip("geopandas")
+        with pytest.warns(UserWarning):
+            gdf = to_geodataframe(cases)
+        assert gdf.crs.to_epsg() == 4326
+        assert list(gdf.index) == [10, 11, 14]
+        assert {"city", "latitude", "longitude", "cases", "geometry"} <= set(gdf.columns)
+
+    def test_input_not_modified(self, cases):
+        pytest.importorskip("geopandas")
+        before = cases.copy()
+        with pytest.warns(UserWarning):
+            to_geodataframe(cases)
+        pd.testing.assert_frame_equal(cases, before)
+
+    def test_all_valid_gives_no_warning(self, cases):
+        pytest.importorskip("geopandas")
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            gdf = to_geodataframe(cases.iloc[:2])
+        assert len(gdf) == 2
+
+    def test_boundaries_are_valid(self):
+        pytest.importorskip("geopandas")
+        edges = pd.DataFrame({"latitude": [90, -90, 0], "longitude": [180, -180, 0]})
+        assert len(to_geodataframe(edges)) == 3
+
+    def test_custom_column_names_and_crs(self):
+        pytest.importorskip("geopandas")
+        df = pd.DataFrame({"LAT": [-22.9], "LON": [-43.2]})
+        gdf = to_geodataframe(df, lat_col="LAT", lon_col="LON", crs="EPSG:4674")
+        assert gdf.crs.to_epsg() == 4674
+
+    def test_drop_invalid_false_raises(self, cases):
+        pytest.importorskip("geopandas")
+        with pytest.raises(ValueError, match="2 of 5 row"):
+            to_geodataframe(cases, drop_invalid=False)
+
+    def test_missing_column(self, cases):
+        pytest.importorskip("geopandas")
+        with pytest.raises(KeyError, match="lat"):
+            to_geodataframe(cases, lat_col="lat")
+
+    def test_clear_message_without_geopandas(self, cases, monkeypatch):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def no_geopandas(name, *args, **kwargs):
+            if name == "geopandas" or name.startswith("geopandas."):
+                raise ImportError("No module named 'geopandas'")
+            return real_import(name, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", no_geopandas)
+        with pytest.raises(ImportError, match=r"epidatasets\[geo\]"):
+            to_geodataframe(cases)
 
 
 class TestValidation:
