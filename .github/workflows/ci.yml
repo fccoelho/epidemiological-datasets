@@ -33,8 +33,10 @@ jobs:
           version: 'latest'
 
       - name: Install dependencies
+        # Pinned so new linter releases cannot break CI spontaneously;
+        # bump deliberately in lockstep with local dev.
         run: |
-          uv pip install --system ruff mypy
+          uv pip install --system "ruff==0.15.16" "mypy==2.1.0"
 
       - name: Run Ruff
         run: ruff check src/ tests/
@@ -48,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ['3.10', '3.11', '3.12']
+        python-version: ['3.11', '3.12']
 
     steps:
       - uses: actions/checkout@v4
@@ -64,11 +66,17 @@ jobs:
           version: 'latest'
 
       - name: Install dependencies
+        # 3.10 dropped: pyproject requires-python is ">=3.11", so installs
+        # on 3.10 always fail.
         run: |
           uv pip install --system -e ".[dev]"
 
       - name: Run tests
+        # Live-API smoke tests are exercised by the test-accessors job
+        # (continue-on-error); here they must not mask real failures.
         run: pytest tests/ -v --cov=epidatasets --cov-report=xml --cov-report=term
+        env:
+          SKIP_EXTERNAL_TESTS: "true"
 
       - name: Upload coverage
         uses: codecov/codecov-action@v3
