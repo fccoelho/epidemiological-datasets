@@ -16,9 +16,10 @@ class ValidationReport:
 
     ``quality_score`` is a percentage from 0 to 100.  Each active check gets
     one opportunity per row, and a failed row/check pair subtracts an equal
-    share of the score.  Required columns that are absent count as structural
-    failures and make the score zero.  With no rows or no checks, a report is
-    considered valid and receives a score of 100.
+    share of the score.  The missing-value check fails each row containing one
+    or more missing cells once.  Columns referenced by a rule that are absent
+    count as structural failures and make the score zero.  With no rows or no
+    checks, a report is considered valid and receives a score of 100.
     """
 
     quality_score: float
@@ -52,10 +53,13 @@ class DataValidator:
 
         ``column_types`` accepts Python types, pandas dtype values, and the
         aliases ``"numeric"``, ``"integer"``, ``"string"`` and
-        ``"datetime"``.  ``ranges`` contains inclusive ``(minimum, maximum)``
-        bounds, with either bound allowed to be ``None``.  Missing values are
-        always reported.  The score is 100 minus the fraction of failed
-        row/check opportunities, expressed as a percentage.
+        ``"datetime"``.  Python ``int`` and ``"integer"`` both accept whole
+        number values stored as integers or integral floats.  Unknown string
+        dtype specifications raise ``ValueError``.  ``ranges`` contains
+        inclusive ``(minimum, maximum)`` bounds, with either bound allowed to
+        be ``None``.  Missing values are always reported.  The score is 100
+        minus the fraction of failed row/check opportunities, expressed as a
+        percentage.
         """
 
         if not isinstance(data, pd.DataFrame):
@@ -79,19 +83,30 @@ class DataValidator:
         )
         if missing_columns:
             report.errors.append(
-                "Missing required columns: " + ", ".join(missing_columns)
+                "Columns referenced by validation rules are missing: "
+                + ", ".join(missing_columns)
             )
 
         active_checks = 1  # Missing-value check applies to every input column.
         failures = len(missing_columns)
 
-        missing_values = int(data.isna().sum().sum())
+        missing_by_column = data.isna().sum()
+        missing_values = int(missing_by_column.sum())
+        missing_rows = int(data.isna().any(axis=1).sum())
         if missing_values:
-            report.warnings.append(f"Found {missing_values} missing value(s)")
+            details = ", ".join(
+                f"{column} ({count})"
+                for column, count in missing_by_column.items()
+                if count
+            )
+            report.warnings.append(
+                f"Found {missing_values} missing value(s) across {missing_rows} row(s): "
+                + details
+            )
             report.suggested_cleaning.append(
                 "Impute, remove, or otherwise document missing values before analysis"
             )
-            failures += missing_values
+            failures += missing_rows
 
         for column, expected in types.items():
             if column not in data:
@@ -176,6 +191,11 @@ def _invalid_type_mask(values: pd.Series, expected: Any) -> pd.Series:
     """Return a boolean mask for non-null values with an unexpected type."""
 
     present = values.notna()
+    if expected is int:
+        converted = pd.to_numeric(values, errors="coerce")
+        return present & (converted.isna() | (converted % 1 != 0))
+    if expected is float:
+        return present & pd.to_numeric(values, errors="coerce").isna()
     if isinstance(expected, str):
         normalized = expected.lower()
         if normalized in {"numeric", "number", "float"}:
@@ -189,6 +209,10 @@ def _invalid_type_mask(values: pd.Series, expected: Any) -> pd.Series:
             return present & pd.to_datetime(values, errors="coerce").isna()
         if normalized in {"string", "str"}:
             return present & ~values.map(lambda value: isinstance(value, str))
+        try:
+            expected = pd.api.types.pandas_dtype(expected)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Unknown column type specification: {expected!r}") from exc
     if expected is object:
         return pd.Series(False, index=values.index)
     try:
@@ -198,7 +222,7 @@ def _invalid_type_mask(values: pd.Series, expected: Any) -> pd.Series:
         pass
     if isinstance(expected, type):
         return present & ~values.map(lambda value: isinstance(value, expected))
-    return present & False
+    raise ValueError(f"Unsupported column type specification: {expected!r}")
 
 
 def validate_year_range(start_year: int, end_year: int) -> None:

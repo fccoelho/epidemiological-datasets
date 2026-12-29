@@ -19,7 +19,7 @@ from epidatasets.sources.ecdc_atlas import (
     ECDCAtlasDataError,
 )
 from epidatasets.sources.ecdc_opendata import ECDCOpenDataAccessor
-from epidatasets.sources.epipulse import EpiPulseAccessor, EpiPulseAccessError
+from epidatasets.sources.epipulse import EpiPulseAccessError, EpiPulseAccessor
 
 REST = ECDCAtlasAccessor.REST_BASE
 TOPICS_URL = f"{REST}/GetHealthTopics"
@@ -1022,7 +1022,7 @@ class TestWNFSeasonReports:
         responses.add(responses.HEAD, f"{WNV_ARCHIVE}/wnv-2024.html", status=200)
         responses.add(responses.HEAD, f"{WNV_ARCHIVE}/wnv-2025.html", status=404)
         listing = atlas.list_wnf_season_reports(first_year=2024, last_year=2025)
-        assert dict(zip(listing["season"], listing["available"])) == {
+        assert dict(zip(listing["season"], listing["available"], strict=False)) == {
             2024: True,
             2025: False,
         }

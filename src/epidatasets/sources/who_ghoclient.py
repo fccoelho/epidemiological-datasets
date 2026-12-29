@@ -12,18 +12,19 @@ PyPI: https://pypi.org/project/ghoclient/
 """
 
 import logging
-from typing import Any, ClassVar, Dict, List, Optional
+from typing import Any, ClassVar
 
 import pandas as pd
 
 from epidatasets._base import BaseAccessor
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # WHO Region Constants
 WHO_REGIONS = {
     "AFRO": "Africa",
-    "AMRO": "Americas", 
+    "AMRO": "Americas",
     "EMRO": "Eastern Mediterranean",
     "EURO": "Europe",
     "SEARO": "South-East Asia",
@@ -94,10 +95,10 @@ class WHOAccessor(BaseAccessor):
                 from ghoclient import GHOClient
 
                 self._client = GHOClient()
-            except ImportError:
+            except ImportError as exc:
                 raise ImportError(
                     "ghoclient is required. Install with: pip install ghoclient"
-                )
+                ) from exc
         return self._client
 
     def list_countries(self) -> pd.DataFrame:
@@ -147,10 +148,10 @@ class WHOAccessor(BaseAccessor):
     def get_indicator(
         self,
         indicator: str,
-        years: Optional[List[int]] = None,
-        countries: Optional[List[str]] = None,
-        sex: Optional[str] = None,
-        age_group: Optional[str] = None,
+        years: list[int] | None = None,
+        countries: list[str] | None = None,
+        sex: str | None = None,
+        age_group: str | None = None,
     ) -> pd.DataFrame:
         """
         Fetch data for a specific indicator.
@@ -208,10 +209,7 @@ class WHOAccessor(BaseAccessor):
         # Fetch data
         data = client.get_indicator(**params)
 
-        if isinstance(data, pd.DataFrame):
-            df = data
-        else:
-            df = pd.DataFrame(data)
+        df = data if isinstance(data, pd.DataFrame) else pd.DataFrame(data)
 
         # Standardize column names
         column_mapping = {
@@ -252,7 +250,7 @@ class WHOAccessor(BaseAccessor):
         else:
             return pd.DataFrame(countries)
 
-    def get_available_years(self, indicator: str) -> List[int]:
+    def get_available_years(self, indicator: str) -> list[int]:
         """
         Get list of years available for an indicator.
 
@@ -271,9 +269,9 @@ class WHOAccessor(BaseAccessor):
         if isinstance(years, list):
             return sorted(years)
         else:
-            return sorted(list(years))
+            return sorted(years)
 
-    def get_indicator_metadata(self, indicator: str) -> Dict[str, Any]:
+    def get_indicator_metadata(self, indicator: str) -> dict[str, Any]:
         """
         Get metadata for a specific indicator.
 
@@ -292,7 +290,7 @@ class WHOAccessor(BaseAccessor):
         return metadata if isinstance(metadata, dict) else dict(metadata)
 
     def compare_countries(
-        self, indicator: str, countries: List[str], years: Optional[List[int]] = None
+        self, indicator: str, countries: list[str], years: list[int] | None = None
     ) -> pd.DataFrame:
         """
         Compare indicator values across multiple countries.
@@ -329,7 +327,7 @@ class WHOAccessor(BaseAccessor):
         indicator: str,
         start_year: int,
         end_year: int,
-        region: Optional[str] = None,
+        region: str | None = None,
     ) -> pd.DataFrame:
         """
         Get global trends for a health indicator over time.
@@ -379,7 +377,7 @@ class WHOAccessor(BaseAccessor):
         return data
 
     def get_healthy_life_expectancy(
-        self, countries: List[str], years: Optional[List[int]] = None
+        self, countries: list[str], years: list[int] | None = None
     ) -> pd.DataFrame:
         """
         Convenience method for healthy life expectancy (HALE).
@@ -397,7 +395,7 @@ class WHOAccessor(BaseAccessor):
         )
 
     def get_malaria_incidence(
-        self, countries: List[str], years: Optional[List[int]] = None
+        self, countries: list[str], years: list[int] | None = None
     ) -> pd.DataFrame:
         """
         Convenience method for malaria incidence.
@@ -415,7 +413,7 @@ class WHOAccessor(BaseAccessor):
         )
 
     def get_covid_vaccination(
-        self, countries: List[str], years: Optional[List[int]] = None
+        self, countries: list[str], years: list[int] | None = None
     ) -> pd.DataFrame:
         """
         Convenience method for COVID-19 vaccination coverage.
@@ -452,9 +450,9 @@ class WHOAccessor(BaseAccessor):
     def get_emro_indicator(
         self,
         indicator: str,
-        years: Optional[List[int]] = None,
-        sex: Optional[str] = None,
-        age_group: Optional[str] = None,
+        years: list[int] | None = None,
+        sex: str | None = None,
+        age_group: str | None = None,
     ) -> pd.DataFrame:
         """
         Fetch indicator data for all EMRO countries.
@@ -471,7 +469,7 @@ class WHOAccessor(BaseAccessor):
         """
         emro_codes = list(EMRO_COUNTRIES.keys())
         logger.info(f"Fetching {indicator} data for {len(emro_codes)} EMRO countries...")
-        
+
         return self.get_indicator(
             indicator=indicator,
             years=years,
@@ -511,7 +509,7 @@ class WHOAccessor(BaseAccessor):
             trends.columns = [
                 "year",
                 "emro_mean",
-                "emro_median", 
+                "emro_median",
                 "emro_std",
                 "n_countries",
                 "emro_min",
@@ -523,7 +521,7 @@ class WHOAccessor(BaseAccessor):
         return data
 
     def get_emro_malaria_data(
-        self, years: Optional[List[int]] = None
+        self, years: list[int] | None = None
     ) -> pd.DataFrame:
         """
         Get malaria incidence data for EMRO countries.
@@ -544,7 +542,7 @@ class WHOAccessor(BaseAccessor):
         )
 
     def get_emro_life_expectancy(
-        self, years: Optional[List[int]] = None
+        self, years: list[int] | None = None
     ) -> pd.DataFrame:
         """
         Get healthy life expectancy (HALE) data for EMRO countries.
@@ -562,7 +560,7 @@ class WHOAccessor(BaseAccessor):
         )
 
     def compare_emro_countries(
-        self, indicator: str, years: Optional[List[int]] = None
+        self, indicator: str, years: list[int] | None = None
     ) -> pd.DataFrame:
         """
         Compare indicator values across all EMRO countries.
@@ -576,7 +574,7 @@ class WHOAccessor(BaseAccessor):
             DataFrame pivoted by country for easy comparison
         """
         data = self.get_emro_indicator(indicator=indicator, years=years)
-        
+
         if (
             "value" in data.columns
             and "country_code" in data.columns

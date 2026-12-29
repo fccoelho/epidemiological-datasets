@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-import pytest
-
 
 class TestRepositoryStructure:
     def test_package_directory(self):

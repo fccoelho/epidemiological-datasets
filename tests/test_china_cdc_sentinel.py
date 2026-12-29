@@ -10,12 +10,12 @@ Network calls are mocked with ``responses``; live tests are gated behind
 ``@pytest.mark.external_api``.
 """
 
-from bs4 import BeautifulSoup
 from pathlib import Path
 
 import pandas as pd
 import pytest
 import responses
+from bs4 import BeautifulSoup
 
 from epidatasets.sources.china_cdc import (
     RESPIRATORY_PATHOGEN_MAP,

@@ -32,7 +32,7 @@ License: MIT
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import ClassVar, Dict, List, Optional, Union
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -163,7 +163,7 @@ class RespiCastAccessor(BaseAccessor):
 
     HORIZONS = [1, 2, 3, 4]
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
         Initialize RespiCast accessor.
 
@@ -260,7 +260,7 @@ class RespiCastAccessor(BaseAccessor):
         self,
         country: str,
         disease: str,
-        target: Optional[str] = None,
+        target: str | None = None,
         use_cache: bool = True,
     ) -> pd.DataFrame:
         """
@@ -291,7 +291,7 @@ class RespiCastAccessor(BaseAccessor):
             return self._get_covid_truth(country_code, target, repo, use_cache)
 
     def _get_syndromic_truth(
-        self, country_code: str, target: Optional[str], repo: dict, use_cache: bool
+        self, country_code: str, target: str | None, repo: dict, use_cache: bool
     ) -> pd.DataFrame:
         targets_to_fetch = [target] if target else repo["targets"]
         frames = []
@@ -318,7 +318,7 @@ class RespiCastAccessor(BaseAccessor):
         return pd.DataFrame(columns=["date", "country", "target", "value"])
 
     def _get_covid_truth(
-        self, country_code: str, target: Optional[str], repo: dict, use_cache: bool
+        self, country_code: str, target: str | None, repo: dict, use_cache: bool
     ) -> pd.DataFrame:
         url = f"{repo['raw_base']}/target-data/latest-COVID-19_cases.csv"
         cache_key = "truth_covid19"
@@ -340,7 +340,7 @@ class RespiCastAccessor(BaseAccessor):
         country: str,
         disease: str,
         target: str,
-        forecast_date: Optional[str] = None,
+        forecast_date: str | None = None,
         horizon_weeks: int = 4,
         use_cache: bool = True,
     ) -> pd.DataFrame:
@@ -535,7 +535,7 @@ class RespiCastAccessor(BaseAccessor):
 
         return merged
 
-    def _get_country_code(self, country: str) -> Optional[str]:
+    def _get_country_code(self, country: str) -> str | None:
         country = country.strip()
 
         if len(country) == 2 and country.upper() in self.COUNTRIES:
@@ -547,7 +547,7 @@ class RespiCastAccessor(BaseAccessor):
 
         return None
 
-    def _get_latest_forecast_date(self, disease: str) -> Optional[str]:
+    def _get_latest_forecast_date(self, disease: str) -> str | None:
         """Query the GitHub API to find the most recent ensemble forecast date."""
         if disease not in self.REPOS:
             return None
@@ -580,9 +580,9 @@ class RespiCastAccessor(BaseAccessor):
 
     def get_forecast_summary(
         self,
-        country: Optional[str] = None,
-        disease: Optional[str] = None,
-    ) -> Dict:
+        country: str | None = None,
+        disease: str | None = None,
+    ) -> dict:
         """
         Get summary of available forecast data.
 

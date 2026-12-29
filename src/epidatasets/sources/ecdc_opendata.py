@@ -31,7 +31,6 @@ import pandas as pd
 
 from epidatasets._base import BaseAccessor
 from epidatasets.sources.ecdc_atlas import (
-    ATTRIBUTION,
     ECDCAtlasAccessor,
     ECDCAtlasDataError,
 )

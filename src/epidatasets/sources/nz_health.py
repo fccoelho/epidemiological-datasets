@@ -13,8 +13,7 @@ License: Open Data (CC BY 4.0 where applicable)
 """
 
 import logging
-from datetime import datetime, timedelta
-from typing import ClassVar, List, Optional
+from typing import ClassVar
 
 import pandas as pd
 import requests

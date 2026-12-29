@@ -1717,9 +1717,8 @@ class TestSingaporeMOH:
             side_effect=RuntimeError(
                 "Failed to query data.gov.sg API: timeout"
             ),
-        ):
-            with pytest.raises(SingaporeMOHDataError, match="data.gov.sg"):
-                accessor.get_cases()
+        ), pytest.raises(SingaporeMOHDataError, match="data.gov.sg"):
+            accessor.get_cases()
         # the failure must not poison the disk cache
         assert not list(tmp_path.glob("cases_*.parquet"))
 
@@ -1750,9 +1749,8 @@ class TestSingaporeMOH:
             SingaporeMOHAccessor,
             "_fetch_all",
             side_effect=RuntimeError("data.gov.sg down"),
-        ):
-            with pytest.raises(SingaporeMOHDataError):
-                accessor.list_epi_weeks()
+        ), pytest.raises(SingaporeMOHDataError):
+            accessor.list_epi_weeks()
 
     def test_list_diseases_marks_static_fallback(self, tmp_path):
         from epidatasets.sources.singapore_moh import SingaporeMOHAccessor

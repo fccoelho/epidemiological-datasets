@@ -11,7 +11,7 @@ Update Frequency: Daily (during active outbreaks)
 
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import ClassVar, List, Optional
+from typing import ClassVar
 
 import pandas as pd
 
@@ -21,10 +21,10 @@ from epidatasets._base import BaseAccessor
 class GlobalHealthAccessor(BaseAccessor):
     """
     Accessor for Global.health pandemic/epidemic line-list data.
-    
+
     Global.health provides standardized, geocoded case data with detailed
     metadata including demographics, symptoms, outcomes, and travel history.
-    
+
     Example:
         >>> from epidatasets.sources.global_health import GlobalHealthAccessor
         >>> gh = GlobalHealthAccessor()
@@ -35,7 +35,7 @@ class GlobalHealthAccessor(BaseAccessor):
     source_name: ClassVar[str] = "global_health"
     source_description: ClassVar[str] = "Global.health - standardized line-list data for pandemics and epidemics (COVID-19, Mpox)"
     source_url: ClassVar[str] = "https://global.health/"
-    
+
     # Global.health's original GitHub URLs are no longer available (404).
     # Data is now sourced from Our World in Data (OWID), which provides
     # well-maintained, regularly updated datasets under open licenses.
@@ -53,10 +53,10 @@ class GlobalHealthAccessor(BaseAccessor):
             "column_map": {"location": "country", "date": "date_confirmation"},
         }
     }
-    
+
     def list_countries(self) -> pd.DataFrame:
         all_countries = set()
-        for disease, info in self.DATASETS.items():
+        for disease in self.DATASETS:
             try:
                 metadata = self.get_outbreak_metadata(disease)
                 if metadata.get("countries"):
@@ -70,28 +70,28 @@ class GlobalHealthAccessor(BaseAccessor):
             )
         return pd.DataFrame(columns=["country_code", "country_name"])
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
         Initialize Global.health accessor.
-        
+
         Args:
             cache_dir: Directory to cache downloaded data. If None, uses temp directory.
         """
         self.cache_dir = Path(cache_dir) if cache_dir else Path.home() / ".cache" / "epi_data" / "global_health"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._cache_ttl = timedelta(hours=24)  # Cache for 24 hours
-        
+
     def _get_cached_path(self, dataset_name: str) -> Path:
         """Get cache file path for a dataset."""
         return self.cache_dir / f"{dataset_name.lower().replace(' ', '_')}.csv"
-    
+
     def _is_cache_valid(self, cache_path: Path) -> bool:
         """Check if cache file is still valid."""
         if not cache_path.exists():
             return False
         mtime = datetime.fromtimestamp(cache_path.stat().st_mtime)
         return datetime.now() - mtime < self._cache_ttl
-    
+
     def _download_data(self, url: str, cache_path: Path, column_map: dict = None) -> pd.DataFrame:
         """Download data from URL, apply column mapping, and cache it."""
         try:
@@ -101,12 +101,12 @@ class GlobalHealthAccessor(BaseAccessor):
             df.to_csv(cache_path, index=False)
             return df
         except Exception as e:
-            raise RuntimeError(f"Failed to download data from {url}: {e}")
-    
+            raise RuntimeError(f"Failed to download data from {url}: {e}") from e
+
     def list_available_datasets(self) -> pd.DataFrame:
         """
         List available datasets from Global.health.
-        
+
         Returns:
             DataFrame with dataset information including name, description, and URL.
         """
@@ -119,38 +119,38 @@ class GlobalHealthAccessor(BaseAccessor):
                 "available": True
             })
         return pd.DataFrame(datasets)
-    
+
     def get_case_data(
         self,
         disease: str,
-        country: Optional[str] = None,
-        date_range: Optional[tuple] = None,
+        country: str | None = None,
+        date_range: tuple | None = None,
         use_cache: bool = True
     ) -> pd.DataFrame:
         """
         Get line-list case data for a specific disease.
-        
+
         Args:
             disease: Disease name (e.g., "COVID-19", "Monkeypox")
             country: Filter by country name (optional)
             date_range: Tuple of (start_date, end_date) as strings (YYYY-MM-DD)
             use_cache: Whether to use cached data if available
-            
+
         Returns:
             DataFrame with case line-list data
-            
+
         Example:
             >>> gh = GlobalHealthAccessor()
-            >>> df = gh.get_case_data("COVID-19", country="Brazil", 
+            >>> df = gh.get_case_data("COVID-19", country="Brazil",
             ...                       date_range=("2022-01-01", "2022-12-31"))
         """
         if disease not in self.DATASETS:
             available = ", ".join(self.DATASETS.keys())
             raise ValueError(f"Unknown disease '{disease}'. Available: {available}")
-        
+
         dataset_info = self.DATASETS[disease]
         cache_path = self._get_cached_path(disease)
-        
+
         # Check cache
         if use_cache and self._is_cache_valid(cache_path):
             df = pd.read_csv(cache_path, low_memory=False)
@@ -159,35 +159,35 @@ class GlobalHealthAccessor(BaseAccessor):
                 dataset_info["url"], cache_path,
                 column_map=dataset_info.get("column_map"),
             )
-        
+
         # Apply filters
         if country and "country" in df.columns:
             df = df[df["country"].str.lower() == country.lower()]
-        
+
         if date_range and "date_confirmation" in df.columns:
             start_date, end_date = date_range
             df["date_confirmation"] = pd.to_datetime(df["date_confirmation"], errors="coerce")
             df = df[
-                (df["date_confirmation"] >= start_date) & 
+                (df["date_confirmation"] >= start_date) &
                 (df["date_confirmation"] <= end_date)
             ]
-        
+
         return df.reset_index(drop=True)
-    
+
     def get_outbreak_metadata(self, disease: str) -> dict:
         """
         Get metadata about an outbreak dataset.
-        
+
         Args:
             disease: Disease name (e.g., "COVID-19", "Monkeypox")
-            
+
         Returns:
             Dictionary with outbreak metadata
         """
         if disease not in self.DATASETS:
             available = ", ".join(self.DATASETS.keys())
             raise ValueError(f"Unknown disease '{disease}'. Available: {available}")
-        
+
         # Try to get data and compute statistics
         try:
             df = self.get_case_data(disease, use_cache=True)
@@ -200,20 +200,20 @@ class GlobalHealthAccessor(BaseAccessor):
                 "date_range": None,
                 "countries": None
             }
-            
+
             if "date_confirmation" in df.columns:
                 dates = pd.to_datetime(df["date_confirmation"], errors="coerce")
                 metadata["date_range"] = {
                     "earliest": dates.min().strftime("%Y-%m-%d") if not dates.isna().all() else None,
                     "latest": dates.max().strftime("%Y-%m-%d") if not dates.isna().all() else None
                 }
-            
+
             if "country" in df.columns:
                 metadata["countries"] = df["country"].dropna().unique().tolist()
                 metadata["num_countries"] = len(metadata["countries"])
-            
+
             return metadata
-            
+
         except Exception as e:
             return {
                 "disease": disease,
@@ -221,28 +221,28 @@ class GlobalHealthAccessor(BaseAccessor):
                 "url": self.DATASETS[disease]["url"],
                 "error": str(e)
             }
-    
+
     def get_geocoded_cases(
         self,
         disease: str,
-        country: Optional[str] = None
+        country: str | None = None
     ) -> pd.DataFrame:
         """
         Get geocoded cases with latitude/longitude coordinates.
-        
+
         Args:
             disease: Disease name
             country: Filter by country (optional)
-            
+
         Returns:
             DataFrame with case data including coordinates
         """
         df = self.get_case_data(disease, country=country)
-        
+
         # Check for coordinate columns
         coord_cols = ["latitude", "longitude", "lat", "lon", "lng"]
         has_coords = any(col in df.columns for col in coord_cols)
-        
+
         if not has_coords:
             # Try to find admin level columns that might be geocoded
             geo_cols = [col for col in df.columns if any(
@@ -252,21 +252,21 @@ class GlobalHealthAccessor(BaseAccessor):
                 print(f"No coordinates found. Available geo columns: {geo_cols}")
             else:
                 print("Warning: No geocoded data available for this dataset")
-        
+
         return df
-    
+
     def compare_outbreaks(
         self,
-        diseases: List[str],
+        diseases: list[str],
         metric: str = "total_cases"
     ) -> pd.DataFrame:
         """
         Compare multiple disease outbreaks.
-        
+
         Args:
             diseases: List of disease names to compare
             metric: Metric to compare (default: "total_cases")
-            
+
         Returns:
             DataFrame with comparison metrics
         """
@@ -287,24 +287,24 @@ class GlobalHealthAccessor(BaseAccessor):
                     "disease": disease,
                     "error": str(e)
                 })
-        
+
         return pd.DataFrame(comparison)
 
 
 # Convenience functions for direct use
 def get_global_health_data(
     disease: str,
-    country: Optional[str] = None,
-    date_range: Optional[tuple] = None
+    country: str | None = None,
+    date_range: tuple | None = None
 ) -> pd.DataFrame:
     """
     Convenience function to get Global.health data.
-    
+
     Args:
         disease: Disease name (e.g., "COVID-19", "Monkeypox")
         country: Filter by country
         date_range: Tuple of (start_date, end_date)
-        
+
     Returns:
         DataFrame with case data
     """

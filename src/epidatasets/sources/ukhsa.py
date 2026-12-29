@@ -9,20 +9,21 @@ License: Open Government Licence (OGL)
 Update Frequency: Weekly
 """
 
+import contextlib
 import json
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import ClassVar, List, Optional, Union
-from urllib.parse import quote
-from urllib.request import urlopen, Request
+from typing import ClassVar
 from urllib.error import HTTPError, URLError
-
-logger = logging.getLogger(__name__)
+from urllib.parse import quote
+from urllib.request import Request, urlopen
 
 import pandas as pd
 
 from epidatasets._base import BaseAccessor
+
+logger = logging.getLogger(__name__)
 
 
 class UKHSAAccessor(BaseAccessor):
@@ -76,7 +77,7 @@ class UKHSAAccessor(BaseAccessor):
     # Default page size for API requests (max observed: 365)
     PAGE_SIZE = 365
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
         Initialize UKHSA accessor.
 
@@ -145,9 +146,9 @@ class UKHSAAccessor(BaseAccessor):
 
     def get_infectious_disease_data(
         self,
-        disease: Union[str, List[str]],
-        years: Optional[List[int]] = None,
-        regions: Union[str, List[str]] = "England",
+        disease: str | list[str],
+        years: list[int] | None = None,
+        regions: str | list[str] = "England",
         use_cache: bool = True,
     ) -> pd.DataFrame:
         """
@@ -189,7 +190,7 @@ class UKHSAAccessor(BaseAccessor):
                     except (HTTPError, URLError) as e:
                         raise RuntimeError(
                             f"Failed to fetch {d} data for {r} from UKHSA API: {e}"
-                        )
+                        ) from e
                     if records:
                         all_dfs.append(pd.DataFrame(records))
 
@@ -250,7 +251,7 @@ class UKHSAAccessor(BaseAccessor):
             )
         return pd.DataFrame(rows)
 
-    def get_available_metrics(self, disease: str, region: str = "England") -> List[str]:
+    def get_available_metrics(self, disease: str, region: str = "England") -> list[str]:
         """
         List all available metrics for a disease from the API.
 
@@ -292,10 +293,10 @@ class UKHSAAccessor(BaseAccessor):
 
     def get_immunization_coverage(
         self,
-        vaccines: Union[str, List[str]],
-        years: List[int],
-        age_groups: Optional[List[str]] = None,
-        regions: Optional[List[str]] = None,
+        vaccines: str | list[str],
+        years: list[int],
+        age_groups: list[str] | None = None,
+        regions: list[str] | None = None,
     ) -> pd.DataFrame:
         """Get vaccination coverage data. Currently limited to available API data."""
         logger.info(
@@ -326,9 +327,9 @@ class UKHSAAccessor(BaseAccessor):
 
     def get_seasonal_influenza_data(
         self,
-        seasons: List[str],
-        regions: Optional[List[str]] = None,
-        metrics: Optional[List[str]] = None,
+        seasons: list[str],
+        regions: list[str] | None = None,
+        metrics: list[str] | None = None,
     ) -> pd.DataFrame:
         """Get seasonal influenza data. Delegates to get_infectious_disease_data for Influenza."""
         df = self.get_infectious_disease_data("Influenza")
@@ -336,18 +337,16 @@ class UKHSAAccessor(BaseAccessor):
             # Map seasons like "2023/24" to year 2023
             season_years = []
             for s in seasons:
-                try:
+                with contextlib.suppress(ValueError, IndexError):
                     season_years.append(int(s.split("/")[0]))
-                except (ValueError, IndexError):
-                    pass
             if season_years and "year" in df.columns:
                 df = df[df["year"].isin(season_years)]
         return df.reset_index(drop=True)
 
     def get_antimicrobial_resistance_data(
         self,
-        years: List[int],
-        organisms: Optional[List[str]] = None,
+        years: list[int],
+        organisms: list[str] | None = None,
     ) -> pd.DataFrame:
         """Get AMR data. Not yet available via Dashboard API."""
         logger.info("AMR data is not yet available via the UKHSA Dashboard API.")
@@ -369,9 +368,9 @@ class UKHSAAccessor(BaseAccessor):
 
     def get_covid19_metrics(
         self,
-        metrics: List[str],
-        date_range: Optional[tuple] = None,
-        regions: Optional[List[str]] = None,
+        metrics: list[str],
+        date_range: tuple | None = None,
+        regions: list[str] | None = None,
     ) -> pd.DataFrame:
         """Get COVID-19 metrics. Delegates to get_infectious_disease_data."""
         df = self.get_infectious_disease_data("COVID-19")
@@ -452,7 +451,7 @@ class UKHSAAccessor(BaseAccessor):
 # Convenience functions
 def get_ukhsa_disease_data(
     disease: str,
-    years: Optional[List[int]] = None,
+    years: list[int] | None = None,
 ) -> pd.DataFrame:
     """
     Convenience function to get UKHSA disease data.
@@ -470,7 +469,7 @@ def get_ukhsa_disease_data(
 
 def get_uk_vaccination_coverage(
     vaccine: str,
-    years: List[int],
+    years: list[int],
 ) -> pd.DataFrame:
     """Get UK vaccination coverage data."""
     accessor = UKHSAAccessor()

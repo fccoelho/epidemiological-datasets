@@ -26,11 +26,10 @@ License: MIT
 
 import logging
 from datetime import datetime
-from typing import ClassVar, List, Optional, Tuple
+from typing import ClassVar
 
 import pandas as pd
 import requests
-from bs4 import BeautifulSoup
 
 from epidatasets._base import BaseAccessor
 
@@ -166,7 +165,7 @@ class IndiaIDSPAccessor(BaseAccessor):
         "L": "Laboratory confirmed",
     }
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
         Initialize India IDSP accessor.
 
@@ -231,9 +230,9 @@ class IndiaIDSPAccessor(BaseAccessor):
 
     def get_outbreak_reports(
         self,
-        years: Optional[List[int]] = None,
-        states: Optional[List[str]] = None,
-        diseases: Optional[List[str]] = None,
+        years: list[int] | None = None,
+        states: list[str] | None = None,
+        diseases: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get weekly outbreak reports from IDSP.
@@ -305,8 +304,8 @@ class IndiaIDSPAccessor(BaseAccessor):
     def get_disease_surveillance(
         self,
         disease: str,
-        states: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
+        states: list[str] | None = None,
+        years: list[int] | None = None,
     ) -> pd.DataFrame:
         """
         Get disease surveillance data for a specific disease.
@@ -374,9 +373,9 @@ class IndiaIDSPAccessor(BaseAccessor):
 
     def get_vector_borne_diseases(
         self,
-        diseases: List[str],
-        states: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
+        diseases: list[str],
+        states: list[str] | None = None,
+        years: list[int] | None = None,
     ) -> pd.DataFrame:
         """
         Get vector-borne disease data from NVBDCP.
@@ -431,7 +430,7 @@ class IndiaIDSPAccessor(BaseAccessor):
         self,
         year: int,
         week: int,
-        state: Optional[str] = None,
+        state: str | None = None,
     ) -> pd.DataFrame:
         """
         Get weekly surveillance summary (Form S, P, L data).
@@ -474,7 +473,7 @@ class IndiaIDSPAccessor(BaseAccessor):
     def get_seasonal_patterns(
         self,
         disease: str,
-        years: List[int],
+        years: list[int],
     ) -> pd.DataFrame:
         """
         Get seasonal disease patterns.
@@ -509,9 +508,9 @@ class IndiaIDSPAccessor(BaseAccessor):
 
     def get_lab_surveillance(
         self,
-        diseases: Optional[List[str]] = None,
-        states: Optional[List[str]] = None,
-        year: Optional[int] = None,
+        diseases: list[str] | None = None,
+        states: list[str] | None = None,
+        year: int | None = None,
     ) -> pd.DataFrame:
         """
         Get laboratory surveillance data (Form L).
@@ -554,7 +553,7 @@ class IndiaIDSPAccessor(BaseAccessor):
     def search_portal(
         self,
         query: str,
-        category: Optional[str] = None,
+        category: str | None = None,
     ) -> pd.DataFrame:
         """
         Search IDSP portal for documents/reports.
@@ -628,8 +627,8 @@ class IndiaIDSPAccessor(BaseAccessor):
         self,
         year: int,
         week: int,
-        output_path: Optional[str] = None,
-    ) -> Optional[str]:
+        output_path: str | None = None,
+    ) -> str | None:
         """
         Download a specific weekly outbreak report PDF.
 
@@ -661,7 +660,7 @@ class IndiaIDSPAccessor(BaseAccessor):
     def get_idsp_dashboard_data(
         self,
         indicator: str,
-        states: Optional[List[str]] = None,
+        states: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get data from IDSP dashboard (if API available).

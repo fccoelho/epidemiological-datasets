@@ -207,7 +207,8 @@ class NewsAggregator:
     def _fetch_raw(self, url: str) -> bytes:
         resp = self._session.get(url, timeout=20)
         resp.raise_for_status()
-        return resp.content
+        content: bytes = resp.content
+        return content
 
     def _fetch_payload(self, source: FeedSource) -> tuple[dict | None, bool]:
         """Return the parsed payload dict (cached) and cache-hit flag."""
@@ -250,9 +251,10 @@ class NewsAggregator:
                 ts = entry.get(ts_key)
                 if ts:
                     # feedparser struct_time is UTC
-                    published = datetime(*ts[:6], tzinfo=timezone.utc).replace(
-                        tzinfo=None
-                    )
+                    published = datetime(
+                        ts[0], ts[1], ts[2], ts[3], ts[4], ts[5],
+                        tzinfo=timezone.utc,
+                    ).replace(tzinfo=None)
                     break
             summary = strip_html(entry.get("summary") or entry.get("description"))
             items.append(
@@ -405,13 +407,14 @@ class NewsAggregator:
 
         def worker(src: FeedSource) -> list[FeedItem]:
             payload, cached = self._fetch_payload(src)
+            items = payload.get("items", []) if payload else []
             self.last_fetch_status[src.name] = {
-                "items": len(payload["items"]),
+                "items": len(items),
                 "error": None,
                 "cached": cached,
             }
-            out = []
-            for d in payload["items"]:
+            out: list[FeedItem] = []
+            for d in items:
                 d = dict(d)
                 if limit_per_feed and len(out) >= limit_per_feed:
                     break

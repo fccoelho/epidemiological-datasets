@@ -27,7 +27,7 @@ License: MIT
 import logging
 import time
 from io import StringIO
-from typing import ClassVar, List, Optional
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -473,7 +473,7 @@ class OWIDAccessor(BaseAccessor):
         ],
     }
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
         Initialize OWID accessor.
 
@@ -567,7 +567,7 @@ class OWIDAccessor(BaseAccessor):
         ]
         return pd.DataFrame(datasets)
 
-    def _fetch_csv_data(self, url: str, retries: int = 3) -> Optional[pd.DataFrame]:
+    def _fetch_csv_data(self, url: str, retries: int = 3) -> pd.DataFrame | None:
         """
         Fetch CSV data from URL with retry logic.
 
@@ -602,10 +602,10 @@ class OWIDAccessor(BaseAccessor):
 
     def get_covid_data(
         self,
-        countries: Optional[List[str]] = None,
-        metrics: Optional[List[str]] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        countries: list[str] | None = None,
+        metrics: list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 data for specified countries and metrics.
@@ -725,9 +725,9 @@ class OWIDAccessor(BaseAccessor):
 
     def get_vaccination_data(
         self,
-        countries: Optional[List[str]] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        countries: list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 vaccination data for specified countries.
@@ -807,9 +807,9 @@ class OWIDAccessor(BaseAccessor):
 
     def get_excess_mortality(
         self,
-        countries: Optional[List[str]] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        countries: list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """
         Get excess mortality data for specified countries.
@@ -874,9 +874,9 @@ class OWIDAccessor(BaseAccessor):
 
     def get_testing_data(
         self,
-        countries: Optional[List[str]] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        countries: list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 testing data for specified countries.
@@ -937,9 +937,9 @@ class OWIDAccessor(BaseAccessor):
 
     def get_hospitalizations_data(
         self,
-        countries: Optional[List[str]] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        countries: list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 hospitalization data for specified countries.
@@ -995,7 +995,7 @@ class OWIDAccessor(BaseAccessor):
         return df
 
     def get_latest_data(
-        self, countries: Optional[List[str]] = None, metrics: Optional[List[str]] = None
+        self, countries: list[str] | None = None, metrics: list[str] | None = None
     ) -> pd.DataFrame:
         """
         Get the latest available COVID-19 data for each country.
@@ -1070,7 +1070,7 @@ class OWIDAccessor(BaseAccessor):
 
     def compare_countries(
         self,
-        countries: List[str],
+        countries: list[str],
         metric: str = "total_cases_per_million",
         normalize_by_population: bool = True,
     ) -> pd.DataFrame:

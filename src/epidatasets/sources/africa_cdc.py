@@ -27,7 +27,7 @@ License: MIT
 
 import logging
 from datetime import datetime
-from typing import ClassVar, List, Optional, Tuple
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -203,7 +203,7 @@ class AfricaCDCAccessor(BaseAccessor):
         "INFLUENZA": "Influenza",
     }
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         """
         Initialize Africa CDC accessor.
 
@@ -266,7 +266,7 @@ class AfricaCDCAccessor(BaseAccessor):
             columns=["disease_code", "disease_name"],
         )
 
-    def get_countries_by_region(self, region: str) -> List[str]:
+    def get_countries_by_region(self, region: str) -> list[str]:
         """
         Get country codes by Africa CDC region.
 
@@ -281,9 +281,9 @@ class AfricaCDCAccessor(BaseAccessor):
 
     def get_disease_outbreaks(
         self,
-        disease: Optional[str] = None,
-        countries: Optional[List[str]] = None,
-        date_range: Optional[Tuple[str, str]] = None,
+        disease: str | None = None,
+        countries: list[str] | None = None,
+        date_range: tuple[str, str] | None = None,
     ) -> pd.DataFrame:
         """
         Get disease outbreak data from Africa CDC.
@@ -381,8 +381,8 @@ class AfricaCDCAccessor(BaseAccessor):
 
     def get_covid_data(
         self,
-        countries: Optional[List[str]] = None,
-        date_range: Optional[Tuple[str, str]] = None,
+        countries: list[str] | None = None,
+        date_range: tuple[str, str] | None = None,
     ) -> pd.DataFrame:
         """
         Get COVID-19 surveillance data for African countries.
@@ -475,8 +475,8 @@ class AfricaCDCAccessor(BaseAccessor):
 
     def get_vaccination_coverage(
         self,
-        countries: List[str],
-        vaccines: List[str],
+        countries: list[str],
+        vaccines: list[str],
     ) -> pd.DataFrame:
         """
         Get vaccination coverage data for African countries.
@@ -564,8 +564,8 @@ class AfricaCDCAccessor(BaseAccessor):
 
     def get_event_based_surveillance(
         self,
-        countries: Optional[List[str]] = None,
-        date_range: Optional[Tuple[str, str]] = None,
+        countries: list[str] | None = None,
+        date_range: tuple[str, str] | None = None,
     ) -> pd.DataFrame:
         """
         Get Event-Based Surveillance (EBS) alerts from Africa CDC.
@@ -649,7 +649,7 @@ class AfricaCDCAccessor(BaseAccessor):
     def get_weekly_outbreak_brief(
         self,
         year: int,
-        week: Optional[int] = None,
+        week: int | None = None,
     ) -> pd.DataFrame:
         """
         Get Africa CDC Weekly Outbreak Brief metadata.
@@ -695,7 +695,7 @@ class AfricaCDCAccessor(BaseAccessor):
         # Build brief metadata
         briefs = []
 
-        if week:
+        if week:  # noqa: SIM108 -- full week range is clearer than a ternary here
             weeks = [week]
         else:
             weeks = list(range(1, 54))
@@ -723,7 +723,7 @@ class AfricaCDCAccessor(BaseAccessor):
     def get_summary_by_country(
         self,
         year: int,
-        disease: Optional[str] = None,
+        disease: str | None = None,
     ) -> pd.DataFrame:
         """
         Get outbreak summary statistics by country for a given year.

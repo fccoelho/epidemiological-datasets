@@ -16,7 +16,7 @@ PyPI: https://pypi.org/project/pysus/
 """
 
 import logging
-from typing import ClassVar, List, Optional
+from typing import ClassVar
 
 import pandas as pd
 
@@ -64,8 +64,10 @@ class DataSUSAccessor(BaseAccessor):
                 from pysus.online_data import SINAN
 
                 self._sinan = SINAN
-            except ImportError:
-                raise ImportError("PySUS is required. Install with: pip install pysus")
+            except ImportError as exc:
+                raise ImportError(
+                    "PySUS is required. Install with: pip install pysus"
+                ) from exc
         return self._sinan
 
     def _get_sim(self):
@@ -75,8 +77,10 @@ class DataSUSAccessor(BaseAccessor):
                 from pysus.online_data import SIM
 
                 self._sim = SIM
-            except ImportError:
-                raise ImportError("PySUS is required. Install with: pip install pysus")
+            except ImportError as exc:
+                raise ImportError(
+                    "PySUS is required. Install with: pip install pysus"
+                ) from exc
         return self._sim
 
     def _get_sih(self):
@@ -86,8 +90,10 @@ class DataSUSAccessor(BaseAccessor):
                 from pysus.online_data import SIH
 
                 self._sih = SIH
-            except ImportError:
-                raise ImportError("PySUS is required. Install with: pip install pysus")
+            except ImportError as exc:
+                raise ImportError(
+                    "PySUS is required. Install with: pip install pysus"
+                ) from exc
         return self._sih
 
     def _get_sia(self):
@@ -97,15 +103,17 @@ class DataSUSAccessor(BaseAccessor):
                 from pysus.online_data import SIA
 
                 self._sia = SIA
-            except ImportError:
-                raise ImportError("PySUS is required. Install with: pip install pysus")
+            except ImportError as exc:
+                raise ImportError(
+                    "PySUS is required. Install with: pip install pysus"
+                ) from exc
         return self._sia
 
     def get_dengue_cases(
         self,
-        years: List[int],
-        states: Optional[List[str]] = None,
-        cities: Optional[List[str]] = None,
+        years: list[int],
+        states: list[str] | None = None,
+        cities: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Download dengue notification data from SINAN.
@@ -125,7 +133,7 @@ class DataSUSAccessor(BaseAccessor):
             >>> df = accessor.get_dengue_cases(years=[2023], states=["RJ"])
             >>> print(f"Total cases: {len(df)}")
         """
-        SINAN = self._get_sinan()
+        sinan = self._get_sinan()
 
         logger.info(f"Downloading dengue data for years {years}...")
 
@@ -134,7 +142,7 @@ class DataSUSAccessor(BaseAccessor):
             for state in states:
                 for year in years:
                     try:
-                        df = SINAN.download(
+                        df = sinan.download(
                             disease="Dengue", years=[year], states=[state]
                         )
                         dataframes.append(df)
@@ -149,10 +157,10 @@ class DataSUSAccessor(BaseAccessor):
             else:
                 return pd.DataFrame()
         else:
-            return SINAN.download(disease="Dengue", years=years)
+            return sinan.download(disease="Dengue", years=years)
 
     def get_malaria_cases(
-        self, years: List[int], states: Optional[List[str]] = None
+        self, years: list[int], states: list[str] | None = None
     ) -> pd.DataFrame:
         """
         Download malaria notification data from SINAN.
@@ -165,7 +173,7 @@ class DataSUSAccessor(BaseAccessor):
         -------
             DataFrame with malaria case notifications
         """
-        SINAN = self._get_sinan()
+        sinan = self._get_sinan()
 
         logger.info(f"Downloading malaria data for years {years}...")
 
@@ -174,7 +182,7 @@ class DataSUSAccessor(BaseAccessor):
             for state in states:
                 for year in years:
                     try:
-                        df = SINAN.download(
+                        df = sinan.download(
                             disease="Malaria", years=[year], states=[state]
                         )
                         dataframes.append(df)
@@ -186,10 +194,10 @@ class DataSUSAccessor(BaseAccessor):
             else:
                 return pd.DataFrame()
         else:
-            return SINAN.download(disease="Malaria", years=years)
+            return sinan.download(disease="Malaria", years=years)
 
     def get_chikungunya_cases(
-        self, years: List[int], states: Optional[List[str]] = None
+        self, years: list[int], states: list[str] | None = None
     ) -> pd.DataFrame:
         """
         Download chikungunya notification data from SINAN.
@@ -202,7 +210,7 @@ class DataSUSAccessor(BaseAccessor):
         -------
             DataFrame with chikungunya case notifications
         """
-        SINAN = self._get_sinan()
+        sinan = self._get_sinan()
 
         logger.info(f"Downloading chikungunya data for years {years}...")
 
@@ -211,7 +219,7 @@ class DataSUSAccessor(BaseAccessor):
             for state in states:
                 for year in years:
                     try:
-                        df = SINAN.download(
+                        df = sinan.download(
                             disease="Chikungunya", years=[year], states=[state]
                         )
                         dataframes.append(df)
@@ -223,10 +231,10 @@ class DataSUSAccessor(BaseAccessor):
             else:
                 return pd.DataFrame()
         else:
-            return SINAN.download(disease="Chikungunya", years=years)
+            return sinan.download(disease="Chikungunya", years=years)
 
     def get_zika_cases(
-        self, years: List[int], states: Optional[List[str]] = None
+        self, years: list[int], states: list[str] | None = None
     ) -> pd.DataFrame:
         """
         Download Zika notification data from SINAN.
@@ -239,7 +247,7 @@ class DataSUSAccessor(BaseAccessor):
         -------
             DataFrame with Zika case notifications
         """
-        SINAN = self._get_sinan()
+        sinan = self._get_sinan()
 
         logger.info(f"Downloading Zika data for years {years}...")
 
@@ -248,7 +256,7 @@ class DataSUSAccessor(BaseAccessor):
             for state in states:
                 for year in years:
                     try:
-                        df = SINAN.download(
+                        df = sinan.download(
                             disease="Zika", years=[year], states=[state]
                         )
                         dataframes.append(df)
@@ -260,13 +268,13 @@ class DataSUSAccessor(BaseAccessor):
             else:
                 return pd.DataFrame()
         else:
-            return SINAN.download(disease="Zika", years=years)
+            return sinan.download(disease="Zika", years=years)
 
     def get_mortality(
         self,
-        years: List[int],
-        states: Optional[List[str]] = None,
-        causes: Optional[List[str]] = None,
+        years: list[int],
+        states: list[str] | None = None,
+        causes: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Download mortality data from SIM.
@@ -280,7 +288,7 @@ class DataSUSAccessor(BaseAccessor):
         -------
             DataFrame with mortality records
         """
-        SIM = self._get_sim()
+        sim = self._get_sim()
 
         logger.info(f"Downloading mortality data for years {years}...")
 
@@ -289,7 +297,7 @@ class DataSUSAccessor(BaseAccessor):
             for state in states:
                 for year in years:
                     try:
-                        df = SIM.download(years=[year], states=[state])
+                        df = sim.download(years=[year], states=[state])
                         dataframes.append(df)
                     except Exception as e:
                         logger.warning(f"Failed to download {state} {year}: {e}")
@@ -305,13 +313,13 @@ class DataSUSAccessor(BaseAccessor):
             else:
                 return pd.DataFrame()
         else:
-            return SIM.download(years=years)
+            return sim.download(years=years)
 
     def get_hospitalizations(
         self,
-        years: List[int],
-        months: Optional[List[int]] = None,
-        states: Optional[List[str]] = None,
+        years: list[int],
+        months: list[int] | None = None,
+        states: list[str] | None = None,
         group: str = "RD",
     ) -> pd.DataFrame:
         """
@@ -327,7 +335,7 @@ class DataSUSAccessor(BaseAccessor):
         -------
             DataFrame with hospitalization records
         """
-        SIH = self._get_sih()
+        sih = self._get_sih()
 
         logger.info(f"Downloading hospitalization data for years {years}...")
 
@@ -340,7 +348,7 @@ class DataSUSAccessor(BaseAccessor):
                 for year in years:
                     for month in months:
                         try:
-                            df = SIH.download(
+                            df = sih.download(
                                 years=[year],
                                 months=[month],
                                 states=[state],
@@ -361,7 +369,7 @@ class DataSUSAccessor(BaseAccessor):
             for year in years:
                 for month in months:
                     try:
-                        df = SIH.download(years=[year], months=[month], group=group)
+                        df = sih.download(years=[year], months=[month], group=group)
                         dataframes.append(df)
                     except Exception as e:
                         logger.warning(f"Failed to download {year}-{month}: {e}")
@@ -379,7 +387,7 @@ class DataSUSAccessor(BaseAccessor):
         -------
             DataFrame with disease names and codes
         """
-        SINAN = self._get_sinan()
+        self._get_sinan()
 
         diseases = [
             ("Dengue", "A90"),
