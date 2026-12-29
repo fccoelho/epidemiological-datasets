@@ -30,8 +30,7 @@ import time
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
-from typing import ClassVar, List, Optional
-from urllib.parse import urlencode
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -193,7 +192,7 @@ class ColombiaINSAccessor(BaseAccessor):
         ],
     }
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         if cache_dir is None:
             cache_dir = os.path.join(
                 os.path.expanduser("~"), ".cache", "epidatasets", "colombia_ins"
@@ -270,7 +269,7 @@ class ColombiaINSAccessor(BaseAccessor):
                 })
         return pd.DataFrame(data)
 
-    def get_diseases_by_group(self, group: str) -> List[str]:
+    def get_diseases_by_group(self, group: str) -> list[str]:
         """
         Get disease codes for a specific event group.
 
@@ -283,7 +282,7 @@ class ColombiaINSAccessor(BaseAccessor):
         """
         return self.EVENT_GROUPS.get(group, [])
 
-    def get_departments_by_region(self, region: str) -> List[str]:
+    def get_departments_by_region(self, region: str) -> list[str]:
         """
         Get department codes by geographical region.
 
@@ -303,7 +302,7 @@ class ColombiaINSAccessor(BaseAccessor):
         }
         return regions.get(region, [])
 
-    def _fetch_csv_data(self, url: str, retries: int = 3) -> Optional[pd.DataFrame]:
+    def _fetch_csv_data(self, url: str, retries: int = 3) -> pd.DataFrame | None:
         """
         Fetch CSV data from URL with retry logic.
 
@@ -345,7 +344,7 @@ class ColombiaINSAccessor(BaseAccessor):
                     logger.error(f"Failed to fetch data after {retries} attempts")
                     return None
 
-    def _fetch_excel_data(self, url: str, retries: int = 3) -> Optional[pd.DataFrame]:
+    def _fetch_excel_data(self, url: str, retries: int = 3) -> pd.DataFrame | None:
         """
         Fetch Excel data from URL.
 
@@ -379,9 +378,9 @@ class ColombiaINSAccessor(BaseAccessor):
 
     def get_notifiable_diseases(
         self,
-        diseases: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        departments: Optional[List[str]] = None,
+        diseases: list[str] | None = None,
+        years: list[int] | None = None,
+        departments: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get notifiable diseases data from SIVIGILA.
@@ -479,7 +478,7 @@ class ColombiaINSAccessor(BaseAccessor):
 
     def list_available_bulletins(
         self,
-        year: Optional[int] = None,
+        year: int | None = None,
         top: int = 100,
     ) -> pd.DataFrame:
         """
@@ -557,7 +556,7 @@ class ColombiaINSAccessor(BaseAccessor):
     def get_weekly_bulletins(
         self,
         year: int,
-        week: Optional[int] = None,
+        week: int | None = None,
     ) -> pd.DataFrame:
         """
         Get INS weekly epidemiological bulletins (Boletines Epidemiologicos Semanales).
@@ -606,7 +605,7 @@ class ColombiaINSAccessor(BaseAccessor):
     def download_bulletin(
         self,
         url: str,
-        filename: Optional[str] = None,
+        filename: str | None = None,
     ) -> Path:
         """Download a bulletin PDF and cache it locally."""
         return self._pdf.download(url, filename=filename)
@@ -650,8 +649,8 @@ class ColombiaINSAccessor(BaseAccessor):
 
     def get_dengue_data(
         self,
-        years: Optional[List[int]] = None,
-        departments: Optional[List[str]] = None,
+        years: list[int] | None = None,
+        departments: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get dengue surveillance data from SIVIGILA.
@@ -705,8 +704,8 @@ class ColombiaINSAccessor(BaseAccessor):
 
     def get_malaria_data(
         self,
-        years: Optional[List[int]] = None,
-        departments: Optional[List[str]] = None,
+        years: list[int] | None = None,
+        departments: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get malaria surveillance data from SIVIGILA.
@@ -760,8 +759,8 @@ class ColombiaINSAccessor(BaseAccessor):
 
     def get_arbovirus_data(
         self,
-        years: Optional[List[int]] = None,
-        departments: Optional[List[str]] = None,
+        years: list[int] | None = None,
+        departments: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Get arbovirus surveillance data (dengue, chikungunya, zika, yellow fever).
@@ -804,7 +803,7 @@ class ColombiaINSAccessor(BaseAccessor):
     def get_summary_by_department(
         self,
         year: int,
-        disease_group: Optional[str] = None,
+        disease_group: str | None = None,
     ) -> pd.DataFrame:
         """
         Get summary statistics by department for a given year.
@@ -817,7 +816,7 @@ class ColombiaINSAccessor(BaseAccessor):
         -------
             DataFrame with summary statistics by department
         """
-        if disease_group:
+        if disease_group:  # noqa: SIM108 -- call expression hurts ternary readability
             diseases = self.get_diseases_by_group(disease_group)
         else:
             diseases = None
@@ -893,8 +892,8 @@ class ColombiaINSAccessor(BaseAccessor):
     def compare_departments(
         self,
         disease: str,
-        years: List[int],
-        departments: Optional[List[str]] = None,
+        years: list[int],
+        departments: list[str] | None = None,
     ) -> pd.DataFrame:
         """
         Compare disease occurrence across departments over time.

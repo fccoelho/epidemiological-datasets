@@ -32,7 +32,7 @@ License: MIT
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import ClassVar, Dict, List, Optional, Union
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -86,7 +86,7 @@ class PathoplexusAccessor(BaseAccessor):
     def __init__(
         self,
         organism: str,
-        cache_dir: Optional[str] = None,
+        cache_dir: str | None = None,
         cache_ttl: int = 24,
     ):
         """
@@ -140,9 +140,9 @@ class PathoplexusAccessor(BaseAccessor):
     def _make_request(
         self,
         endpoint: str,
-        params: Optional[Dict] = None,
+        params: dict | None = None,
         use_cache: bool = True,
-    ) -> Dict:
+    ) -> dict:
         """
         Make API request with optional caching.
 
@@ -182,21 +182,21 @@ class PathoplexusAccessor(BaseAccessor):
 
     def get_metadata(
         self,
-        country: Optional[str] = None,
-        admin1: Optional[str] = None,
-        admin2: Optional[str] = None,
-        city: Optional[str] = None,
-        date_from: Optional[str] = None,
-        date_to: Optional[str] = None,
-        serotype: Optional[str] = None,
-        lineage: Optional[str] = None,
-        genotype: Optional[str] = None,
-        clade: Optional[str] = None,
-        data_use_terms: Optional[str] = None,
-        host: Optional[str] = None,
-        limit: Optional[int] = None,
-        offset: Optional[int] = None,
-        fields: Optional[List[str]] = None,
+        country: str | None = None,
+        admin1: str | None = None,
+        admin2: str | None = None,
+        city: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        serotype: str | None = None,
+        lineage: str | None = None,
+        genotype: str | None = None,
+        clade: str | None = None,
+        data_use_terms: str | None = None,
+        host: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+        fields: list[str] | None = None,
         use_cache: bool = True,
     ) -> pd.DataFrame:
         """
@@ -288,13 +288,13 @@ class PathoplexusAccessor(BaseAccessor):
 
     def count_sequences(
         self,
-        country: Optional[str] = None,
-        admin1: Optional[str] = None,
-        date_from: Optional[str] = None,
-        date_to: Optional[str] = None,
-        serotype: Optional[str] = None,
-        lineage: Optional[str] = None,
-        data_use_terms: Optional[str] = None,
+        country: str | None = None,
+        admin1: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        serotype: str | None = None,
+        lineage: str | None = None,
+        data_use_terms: str | None = None,
         **kwargs
     ) -> int:
         """
@@ -356,12 +356,12 @@ class PathoplexusAccessor(BaseAccessor):
 
     def get_sequences(
         self,
-        country: Optional[str] = None,
+        country: str | None = None,
         aligned: bool = True,
         download: bool = False,
-        output_file: Optional[str] = None,
+        output_file: str | None = None,
         **filters
-    ) -> Union[str, pd.DataFrame]:
+    ) -> str | pd.DataFrame:
         """
         Get nucleotide sequences.
 
@@ -408,9 +408,9 @@ class PathoplexusAccessor(BaseAccessor):
     def get_mutations(
         self,
         mutation_type: str = 'nucleotide',
-        min_proportion: Optional[float] = None,
-        order_by: Optional[str] = None,
-        limit: Optional[int] = None,
+        min_proportion: float | None = None,
+        order_by: str | None = None,
+        limit: int | None = None,
         **filters
     ) -> pd.DataFrame:
         """
@@ -471,7 +471,7 @@ class PathoplexusAccessor(BaseAccessor):
         year: int = 2024,
         by_serotype: bool = True,
         by_state: bool = True,
-    ) -> Dict:
+    ) -> dict:
         """
         Get summary of data for Brazil.
 
@@ -568,8 +568,6 @@ class PathoplexusAccessor(BaseAccessor):
 
     def clear_cache(self):
         """Clear all cached data for this organism."""
-        import shutil
-        cache_path = self.cache_dir / f"{self.organism}_*"
         for file in self.cache_dir.glob(f"{self.organism}_*"):
             file.unlink()
         logger.info(f"Cache cleared for {self.organism}")
@@ -580,8 +578,8 @@ class PathoplexusAccessor(BaseAccessor):
 
 def get_dengue_brazil(
     year: int = 2024,
-    state: Optional[str] = None,
-    serotype: Optional[str] = None,
+    state: str | None = None,
+    serotype: str | None = None,
 ) -> pd.DataFrame:
     """
     Convenience function to get dengue metadata for Brazil.

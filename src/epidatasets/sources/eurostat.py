@@ -17,7 +17,7 @@ License: MIT
 """
 
 import logging
-from typing import Any, ClassVar, Dict, List, Optional
+from typing import Any, ClassVar
 
 import pandas as pd
 import requests
@@ -197,7 +197,7 @@ class EurostatAccessor(BaseAccessor):
     def list_countries(self) -> pd.DataFrame:
         return self.list_all_countries()
 
-    def __init__(self, use_library: bool = True, cache_dir: Optional[str] = None):
+    def __init__(self, use_library: bool = True, cache_dir: str | None = None):
         """
         Initialize Eurostat accessor.
 
@@ -307,10 +307,10 @@ class EurostatAccessor(BaseAccessor):
     def get_health_indicator(
         self,
         indicator_code: str,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        sex: Optional[str] = None,
-        age_group: Optional[str] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        sex: str | None = None,
+        age_group: str | None = None,
     ) -> pd.DataFrame:
         """
         Get a specific health indicator from Eurostat.
@@ -395,14 +395,14 @@ class EurostatAccessor(BaseAccessor):
         return mapping.get(country_code, country_code)
 
     @staticmethod
-    def _find_geo_column(df: pd.DataFrame) -> Optional[str]:
+    def _find_geo_column(df: pd.DataFrame) -> str | None:
         for col in df.columns:
             if "geo" in str(col).lower():
                 return col
         return None
 
     @staticmethod
-    def _get_year_columns(df: pd.DataFrame) -> List[str]:
+    def _get_year_columns(df: pd.DataFrame) -> list[str]:
         year_cols = []
         for col in df.columns:
             s = str(col)
@@ -413,10 +413,10 @@ class EurostatAccessor(BaseAccessor):
     def _get_with_library(
         self,
         indicator_code: str,
-        countries: List[str],
-        years: Optional[List[int]],
-        sex: Optional[str],
-        age_group: Optional[str],
+        countries: list[str],
+        years: list[int] | None,
+        sex: str | None,
+        age_group: str | None,
     ) -> pd.DataFrame:
         """Fetch data using eurostat library."""
         try:
@@ -450,10 +450,10 @@ class EurostatAccessor(BaseAccessor):
     def _get_with_api(
         self,
         indicator_code: str,
-        countries: List[str],
-        years: Optional[List[int]],
-        sex: Optional[str],
-        age_group: Optional[str],
+        countries: list[str],
+        years: list[int] | None,
+        sex: str | None,
+        age_group: str | None,
     ) -> pd.DataFrame:
         """Fetch data using Eurostat REST API."""
         try:
@@ -531,8 +531,8 @@ class EurostatAccessor(BaseAccessor):
 
     def get_healthcare_expenditure(
         self,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
         breakdown: str = "total",
     ) -> pd.DataFrame:
         """
@@ -560,11 +560,11 @@ class EurostatAccessor(BaseAccessor):
 
     def get_mortality_data(
         self,
-        cause_code: Optional[str] = None,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        sex: Optional[str] = None,
-        age_group: Optional[str] = None,
+        cause_code: str | None = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        sex: str | None = None,
+        age_group: str | None = None,
     ) -> pd.DataFrame:
         """
         Get mortality data by cause of death.
@@ -592,9 +592,9 @@ class EurostatAccessor(BaseAccessor):
 
     def get_life_expectancy(
         self,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        sex: Optional[str] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        sex: str | None = None,
     ) -> pd.DataFrame:
         """
         Get life expectancy data.
@@ -611,7 +611,7 @@ class EurostatAccessor(BaseAccessor):
         return self.get_health_indicator("demo_mlexpec", countries, years, sex)
 
     def get_infant_mortality(
-        self, countries: Optional[List[str]] = None, years: Optional[List[int]] = None
+        self, countries: list[str] | None = None, years: list[int] | None = None
     ) -> pd.DataFrame:
         """
         Get infant mortality rate.
@@ -628,9 +628,9 @@ class EurostatAccessor(BaseAccessor):
 
     def get_physicians(
         self,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        specialty: Optional[str] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        specialty: str | None = None,
     ) -> pd.DataFrame:
         """
         Get physician data (counts or per capita).
@@ -644,7 +644,7 @@ class EurostatAccessor(BaseAccessor):
         -------
             DataFrame with physician data
         """
-        if specialty:
+        if specialty:  # noqa: SIM108 -- symmetric indicator names read better stacked
             indicator = "hlth_rs_prspc"
         else:
             indicator = "hlth_rs_prsrg"
@@ -658,9 +658,9 @@ class EurostatAccessor(BaseAccessor):
 
     def get_hospital_beds(
         self,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        bed_type: Optional[str] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        bed_type: str | None = None,
     ) -> pd.DataFrame:
         """
         Get hospital bed data.
@@ -685,10 +685,10 @@ class EurostatAccessor(BaseAccessor):
 
     def get_self_perceived_health(
         self,
-        countries: Optional[List[str]] = None,
-        years: Optional[List[int]] = None,
-        sex: Optional[str] = None,
-        age_group: Optional[str] = None,
+        countries: list[str] | None = None,
+        years: list[int] | None = None,
+        sex: str | None = None,
+        age_group: str | None = None,
     ) -> pd.DataFrame:
         """
         Get self-perceived health status data.
@@ -708,7 +708,7 @@ class EurostatAccessor(BaseAccessor):
         )
 
     def compare_countries(
-        self, indicator_code: str, countries: List[str], years: List[int]
+        self, indicator_code: str, countries: list[str], years: list[int]
     ) -> pd.DataFrame:
         """
         Compare an indicator across multiple countries.
@@ -753,7 +753,7 @@ class EurostatAccessor(BaseAccessor):
 
         return data
 
-    def get_data_dictionary(self, indicator_code: str) -> Dict[str, Any]:
+    def get_data_dictionary(self, indicator_code: str) -> dict[str, Any]:
         """
         Get data dictionary/metadata for an indicator.
 

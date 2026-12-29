@@ -30,6 +30,7 @@ License: MIT
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 from datetime import datetime, timedelta
@@ -351,10 +352,8 @@ class SingaporeMOHAccessor(BaseAccessor):
             .reset_index(drop=True)
         )
         summary.attrs["source"] = "data.gov.sg"
-        try:
+        with contextlib.suppress(Exception):
             summary.to_parquet(cache_path, index=False)
-        except Exception:
-            pass
         return summary
 
     def list_epi_weeks(self) -> pd.DataFrame:

@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
+from typing import Literal
 
 import pandas as pd
 
 
 def merge_dataframes(
     df_list: list[pd.DataFrame],
-    on: Optional[list[str]] = None,
-    how: str = "outer",
+    on: list[str] | None = None,
+    how: Literal["inner", "outer", "left", "right", "cross"] = "outer",
 ) -> pd.DataFrame:
     """Safely merge multiple DataFrames.
 
@@ -50,7 +50,7 @@ def merge_dataframes(
 def save_to_multiple_formats(
     df: pd.DataFrame,
     base_path: str,
-    formats: Optional[list[str]] = None,
+    formats: list[str] | None = None,
 ) -> dict[str, Path]:
     """Save a DataFrame to multiple file formats.
 

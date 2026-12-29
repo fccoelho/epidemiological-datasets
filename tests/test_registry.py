@@ -18,7 +18,7 @@ class TestListSources:
 
     def test_source_metadata_keys(self):
         sources = list_sources()
-        for name, meta in sources.items():
+        for meta in sources.values():
             assert "name" in meta
             assert "description" in meta
             assert "url" in meta

@@ -18,7 +18,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import ClassVar, Dict, List, Optional, Union
+from typing import ClassVar
 
 import pandas as pd
 import requests
@@ -32,10 +32,10 @@ logger = logging.getLogger(__name__)
 class InfoDengueAPI(BaseAccessor):
     """
     Accessor for InfoDengue data via Mosqlimate API.
-    
+
     Provides access to epidemiological surveillance data for
     arbovirus diseases in Brazil.
-    
+
     Example:
         >>> from infodengue_api import InfoDengueAPI
         >>> api = InfoDengueAPI()  # Uses API key from environment
@@ -48,16 +48,16 @@ class InfoDengueAPI(BaseAccessor):
         "dengue, chikungunya, and Zika cases in Brazil via the Mosqlimate API."
     )
     source_url: ClassVar[str] = "https://api.mosqlimate.org/"
-    
+
     BASE_URL = "https://api.mosqlimate.org/api"
-    
+
     # Supported diseases
     DISEASES = {
         'dengue': 'Dengue',
         'chikungunya': 'Chikungunya',
         'zika': 'Zika',
     }
-    
+
     # Brazilian states mapping
     STATES = {
         'AC': 'Acre', 'AL': 'Alagoas', 'AP': 'Amapá', 'AM': 'Amazonas',
@@ -68,16 +68,16 @@ class InfoDengueAPI(BaseAccessor):
         'RS': 'Rio Grande do Sul', 'RO': 'Rondônia', 'RR': 'Roraima', 'SC': 'Santa Catarina',
         'SP': 'São Paulo', 'SE': 'Sergipe', 'TO': 'Tocantins',
     }
-    
+
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        cache_dir: Optional[str] = None,
+        api_key: str | None = None,
+        cache_dir: str | None = None,
         cache_ttl: int = 24,
     ):
         """
         Initialize InfoDengue API accessor.
-        
+
         Args:
             api_key: Mosqlimate API key. If None, tries to load from
                     environment variable MOSQLIMATE_API_KEY or config file.
@@ -91,14 +91,14 @@ class InfoDengueAPI(BaseAccessor):
                 "API key is required. Set MOSQLIMATE_API_KEY environment variable "
                 "or provide api_key parameter."
             )
-        
+
         self.session = requests.Session()
         self.session.headers.update({
             'User-Agent': 'epidemiological-datasets/1.0',
             'Accept': 'application/json',
             'Authorization': f'Bearer {self.api_key}',
         })
-        
+
         # Setup caching
         self.cache_dir = (
             Path(cache_dir)
@@ -107,23 +107,23 @@ class InfoDengueAPI(BaseAccessor):
         )
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._cache_ttl = timedelta(hours=cache_ttl)
-        
+
         logger.info("Initialized InfoDengue API accessor")
-    
-    def _load_api_key(self) -> Optional[str]:
+
+    def _load_api_key(self) -> str | None:
         """Load API key from environment or config file."""
         # Try environment variable first
         api_key = os.getenv('MOSQLIMATE_API_KEY')
         if api_key:
             return api_key
-        
+
         # Try config file
         config_paths = [
             Path.home() / ".nanobot" / "config" / "mosqlimate.env",
             Path.home() / ".config" / "epi_data" / "mosqlimate.env",
             Path(".env"),
         ]
-        
+
         for config_path in config_paths:
             if config_path.exists():
                 try:
@@ -133,64 +133,64 @@ class InfoDengueAPI(BaseAccessor):
                                 return line.split('=', 1)[1].strip()
                 except Exception as e:
                     logger.warning(f"Failed to read config from {config_path}: {e}")
-        
+
         return None
-    
+
     def _get_cache_path(self, filename: str) -> Path:
         """Return the path to a cache file."""
         safe_filename = filename.replace('/', '_').replace('\\', '_')
         return self.cache_dir / safe_filename
-    
+
     def _is_cache_valid(self, cache_path: Path) -> bool:
         """Return True if the cache file exists and is younger than the TTL."""
         if not cache_path.exists():
             return False
         mtime = datetime.fromtimestamp(cache_path.stat().st_mtime)
         return datetime.now() - mtime < self._cache_ttl
-    
+
     def _make_request(
         self,
         endpoint: str,
-        params: Optional[Dict] = None,
+        params: dict | None = None,
         use_cache: bool = True,
-    ) -> Dict:
+    ) -> dict:
         """
         Make API request with optional caching.
-        
+
         Args:
             endpoint: API endpoint
             params: Query parameters
             use_cache: Whether to use cache
-            
+
         Returns:
             JSON response as dictionary
         """
         cache_key = f"{endpoint}_{hash(str(params))}.json"
         cache_path = self._get_cache_path(cache_key)
-        
+
         if use_cache and self._is_cache_valid(cache_path):
             logger.info(f"Loading {endpoint} from cache")
             import json
             return json.loads(cache_path.read_text())
-        
+
         url = f"{self.BASE_URL}/{endpoint}"
         logger.info(f"Fetching from {url}")
-        
+
         try:
             response = self.session.get(url, params=params, timeout=60)
             response.raise_for_status()
             data = response.json()
-            
+
             if use_cache:
                 import json
                 cache_path.write_text(json.dumps(data))
-            
+
             return data
-            
+
         except requests.exceptions.RequestException as e:
             logger.error(f"API request failed: {e}")
             raise RuntimeError(f"Failed to fetch data from InfoDengue API: {e}") from e
-    
+
     def list_countries(self) -> pd.DataFrame:
         """
         List countries covered by InfoDengue.
@@ -207,17 +207,17 @@ class InfoDengueAPI(BaseAccessor):
     def get_cases(
         self,
         disease: str = 'dengue',
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        uf: Optional[str] = None,
-        geocode: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        uf: str | None = None,
+        geocode: int | None = None,
         page: int = 1,
         per_page: int = 100,
         use_cache: bool = True,
     ) -> pd.DataFrame:
         """
         Get disease case data from InfoDengue.
-        
+
         Args:
             disease: Disease code ('dengue', 'chikungunya', 'zika')
             start_date: Start date (YYYY-MM-DD)
@@ -227,7 +227,7 @@ class InfoDengueAPI(BaseAccessor):
             page: Page number for pagination
             per_page: Items per page (max 100)
             use_cache: Whether to use cached data
-            
+
         Returns:
             DataFrame with case data
         """
@@ -236,13 +236,13 @@ class InfoDengueAPI(BaseAccessor):
                 f"Disease '{disease}' not supported. "
                 f"Choose from: {list(self.DISEASES.keys())}"
             )
-        
+
         params = {
             'disease': disease,
             'page': page,
             'per_page': min(per_page, 100),
         }
-        
+
         if start_date:
             params['start'] = start_date
         if end_date:
@@ -251,9 +251,9 @@ class InfoDengueAPI(BaseAccessor):
             params['uf'] = uf.upper()
         if geocode:
             params['geocode'] = geocode
-        
+
         data = self._make_request('datastore/infodengue/', params, use_cache)
-        
+
         # Extract results
         if 'items' in data:
             return pd.DataFrame(data['items'])
@@ -261,7 +261,7 @@ class InfoDengueAPI(BaseAccessor):
             return pd.DataFrame(data['results'])
         else:
             return pd.DataFrame(data) if isinstance(data, list) else pd.DataFrame()
-    
+
     def get_cases_brazil(
         self,
         disease: str = 'dengue',
@@ -269,22 +269,22 @@ class InfoDengueAPI(BaseAccessor):
     ) -> pd.DataFrame:
         """
         Get aggregated case data for Brazil.
-        
+
         Convenience method to fetch all data for a given year.
-        
+
         Args:
             disease: Disease code
             year: Year to fetch
-            
+
         Returns:
             DataFrame with aggregated case data
         """
         start_date = f"{year}-01-01"
         end_date = f"{year}-12-31"
-        
+
         all_data = []
         page = 1
-        
+
         while True:
             logger.info(f"Fetching page {page}...")
             df = self.get_cases(
@@ -294,52 +294,52 @@ class InfoDengueAPI(BaseAccessor):
                 page=page,
                 per_page=100,
             )
-            
+
             if df.empty:
                 break
-            
+
             all_data.append(df)
-            
+
             # Check if we got less than max results
             if len(df) < 100:
                 break
-            
+
             page += 1
-            
+
             # Safety limit
             if page > 100:
                 logger.warning("Reached maximum page limit")
                 break
-        
+
         if all_data:
             combined = pd.concat(all_data, ignore_index=True)
             logger.info(f"Fetched {len(combined)} total records")
             return combined
-        
+
         return pd.DataFrame()
-    
+
     def get_states(self) -> pd.DataFrame:
         """
         Get list of Brazilian states.
-        
+
         Returns:
             DataFrame with state codes and names
         """
         return pd.DataFrame([
             {'code': k, 'name': v} for k, v in self.STATES.items()
         ])
-    
+
     def get_diseases(self) -> pd.DataFrame:
         """
         Get list of supported diseases.
-        
+
         Returns:
             DataFrame with disease codes and names
         """
         return pd.DataFrame([
             {'code': k, 'name': v} for k, v in self.DISEASES.items()
         ])
-    
+
     def clear_cache(self):
         """Clear all cached data."""
         import shutil
@@ -353,18 +353,18 @@ class InfoDengueAPI(BaseAccessor):
 
 
 def get_dengue_cases(
-    uf: Optional[str] = None,
+    uf: str | None = None,
     year: int = 2024,
-    api_key: Optional[str] = None,
+    api_key: str | None = None,
 ) -> pd.DataFrame:
     """
     Convenience function to get dengue cases.
-    
+
     Args:
         uf: State abbreviation (e.g., 'SP')
         year: Year to fetch
         api_key: API key (optional)
-        
+
     Returns:
         DataFrame with dengue cases
     """
